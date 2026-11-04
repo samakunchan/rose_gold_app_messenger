@@ -110,17 +110,10 @@ class ChatRepositoryImpl extends ChatRepository {
 
       // Vérifier si la composition du salon a changé (arrivée ou départ/exclusion) depuis la création de cette clé
       if (rowFp.isNotEmpty) {
-        final List<String> existingUserIds = await remoteDataSource.getExistingRoomKeyUserIds(
-          roomId: roomId,
-          fingerprint: rowFp,
-        );
+        final List<String> existingUserIds = await remoteDataSource.getExistingRoomKeyUserIds(roomId: roomId, fingerprint: rowFp);
         final Map<String, String> allMembers = await remoteDataSource.getRoomMembersPublicKeys(roomId: roomId);
-        final bool hasNewMemberWithoutKey = allMembers.keys.any(
-          (String memberId) => !existingUserIds.contains(memberId),
-        );
-        final bool hasDepartedMemberWithKey = existingUserIds.any(
-          (String keyUserId) => !allMembers.containsKey(keyUserId),
-        );
+        final bool hasNewMemberWithoutKey = allMembers.keys.any((String memberId) => !existingUserIds.contains(memberId));
+        final bool hasDepartedMemberWithKey = existingUserIds.any((String keyUserId) => !allMembers.containsKey(keyUserId));
         final bool membershipChangedAfterKey =
             rowCreatedAt != null && memberUpdatedAt != null && rowCreatedAt.isBefore(memberUpdatedAt.subtract(const Duration(seconds: 2)));
         final bool keyOlderThanMyJoin =
@@ -128,25 +121,13 @@ class ChatRepositoryImpl extends ChatRepository {
 
         if (hasNewMemberWithoutKey || hasDepartedMemberWithKey || membershipChangedAfterKey || keyOlderThanMyJoin) {
           // Rotation automatique pour la nouvelle époque (Backward & Forward Secrecy)
-          final SecretKey rotatedKey = await cryptoDataSource.generateAndStoreRoomKey(
-            userId: userId,
-            roomId: roomId,
-          );
+          final SecretKey rotatedKey = await cryptoDataSource.generateAndStoreRoomKey(userId: userId, roomId: roomId);
           final String rotatedFp = await cryptoDataSource.getSecretKeyFingerprint(rotatedKey);
-          await _distributeRoomKey(
-            userId: userId,
-            roomId: roomId,
-            roomKey: rotatedKey,
-            fingerprint: rotatedFp,
-          );
+          await _distributeRoomKey(userId: userId, roomId: roomId, roomKey: rotatedKey, fingerprint: rotatedFp);
           return rotatedKey;
         }
 
-        final SecretKey? localKey = await cryptoDataSource.getRoomKey(
-          userId: userId,
-          roomId: roomId,
-          fingerprint: rowFp,
-        );
+        final SecretKey? localKey = await cryptoDataSource.getRoomKey(userId: userId, roomId: roomId, fingerprint: rowFp);
 
         if (localKey != null) {
           return localKey;
@@ -162,11 +143,7 @@ class ChatRepositoryImpl extends ChatRepository {
           : (await remoteDataSource.getPeerPublicKey(userId: senderId))?.publicKey ?? '';
 
       if (senderPubKey.isNotEmpty) {
-        final SecretKey pairwiseKey = await cryptoDataSource.deriveSharedKey(
-          userId: userId,
-          peerPublicKeyBase64: senderPubKey,
-          roomId: roomId,
-        );
+        final SecretKey pairwiseKey = await cryptoDataSource.deriveSharedKey(userId: userId, peerPublicKeyBase64: senderPubKey, roomId: roomId);
 
         final SecretKey roomKey = await cryptoDataSource.decryptRoomKey(
           userId: userId,
@@ -182,10 +159,7 @@ class ChatRepositoryImpl extends ChatRepository {
     }
 
     // 2. Aucune clé existante trouvée sur le serveur pour cet utilisateur : générer une nouvelle clé de salon et la distribuer à tous les membres actuels
-    final SecretKey newRoomKey = await cryptoDataSource.generateAndStoreRoomKey(
-      userId: userId,
-      roomId: roomId,
-    );
+    final SecretKey newRoomKey = await cryptoDataSource.generateAndStoreRoomKey(userId: userId, roomId: roomId);
     final String fp = await cryptoDataSource.getSecretKeyFingerprint(newRoomKey);
     await _distributeRoomKey(userId: userId, roomId: roomId, roomKey: newRoomKey, fingerprint: fp);
     return newRoomKey;
@@ -209,11 +183,7 @@ class ChatRepositoryImpl extends ChatRepository {
         final String memberId = entry.key;
         final String memberPubKey = entry.value;
 
-        final SecretKey pairwiseKey = await cryptoDataSource.deriveSharedKey(
-          userId: userId,
-          peerPublicKeyBase64: memberPubKey,
-          roomId: roomId,
-        );
+        final SecretKey pairwiseKey = await cryptoDataSource.deriveSharedKey(userId: userId, peerPublicKeyBase64: memberPubKey, roomId: roomId);
 
         final ({String encryptedKey, String nonce}) encrypted = await cryptoDataSource.encryptRoomKey(
           roomKey: roomKey,
@@ -337,30 +307,34 @@ class ChatRepositoryImpl extends ChatRepository {
     controller = StreamController<Either<Failure, List<MessageEntity>>>(
       onListen: () {
         // 1. Émettre immédiatement le contenu de la base locale Drift (Source de vérité)
-        localSub = localDataSource.watchRoomMessages(roomId: params.roomId).listen(
-          (List<MessageEntity> messages) {
-            if (!controller.isClosed) {
-              controller.add(Right<Failure, List<MessageEntity>>(messages));
-            }
-          },
-          onError: (Object error) {
-            if (!controller.isClosed) {
-              controller.add(const Left<Failure, List<MessageEntity>>(ChatFailure()));
-            }
-          },
-        );
+        localSub = localDataSource
+            .watchRoomMessages(roomId: params.roomId)
+            .listen(
+              (List<MessageEntity> messages) {
+                if (!controller.isClosed) {
+                  controller.add(Right<Failure, List<MessageEntity>>(messages));
+                }
+              },
+              onError: (Object error) {
+                if (!controller.isClosed) {
+                  controller.add(const Left<Failure, List<MessageEntity>>(ChatFailure()));
+                }
+              },
+            );
 
         // 2. Écouter la boîte aux lettres temporaire Supabase en arrière-plan
-        remoteSub = remoteDataSource.messagesStream(roomId: params.roomId).listen(
-          (List<MessageModel> models) {
-            unawaited(_ingestRemoteMessages(params: params, models: models));
-          },
-          onError: (Object error) {
-            if (kDebugMode) {
-              print('Erreur écoute relais Supabase: $error');
-            }
-          },
-        );
+        remoteSub = remoteDataSource
+            .messagesStream(roomId: params.roomId)
+            .listen(
+              (List<MessageModel> models) {
+                unawaited(_ingestRemoteMessages(params: params, models: models));
+              },
+              onError: (Object error) {
+                if (kDebugMode) {
+                  print('Erreur écoute relais Supabase: $error');
+                }
+              },
+            );
 
         // 3. Synchroniser les accusés de lecture passés des pairs
         unawaited(_syncPeersReadReceipts(roomId: params.roomId));
@@ -837,10 +811,7 @@ class ChatRepositoryImpl extends ChatRepository {
       if (userId.isNotEmpty) {
         final List<Map<String, dynamic>> existing = await localDataSource.getRoomReactions(roomId: params.roomId);
         final bool alreadyReacted = existing.any(
-          (Map<String, dynamic> r) =>
-              r['message_id'] == params.messageId &&
-              r['user_id'] == userId &&
-              r['emoji'] == params.emoji,
+          (Map<String, dynamic> r) => r['message_id'] == params.messageId && r['user_id'] == userId && r['emoji'] == params.emoji,
         );
 
         if (alreadyReacted) {
@@ -893,40 +864,42 @@ class ChatRepositoryImpl extends ChatRepository {
         );
 
         // 2. Synchroniser les réactions distantes éphémères depuis Supabase
-        remoteSub = remoteDataSource.getRoomReactionsStream(roomId: roomId).listen(
-          (List<Map<String, dynamic>> remoteRows) async {
-            try {
-              final List<Map<String, dynamic>> currentLocal = await localDataSource.getRoomReactions(roomId: roomId);
-              final Set<String> remoteKeys = remoteRows
-                  .map((Map<String, dynamic> r) => '${r['message_id']}_${r['user_id']}_${r['emoji']}')
-                  .toSet();
+        remoteSub = remoteDataSource
+            .getRoomReactionsStream(roomId: roomId)
+            .listen(
+              (List<Map<String, dynamic>> remoteRows) async {
+                try {
+                  final List<Map<String, dynamic>> currentLocal = await localDataSource.getRoomReactions(roomId: roomId);
+                  final Set<String> remoteKeys = remoteRows
+                      .map((Map<String, dynamic> r) => '${r['message_id']}_${r['user_id']}_${r['emoji']}')
+                      .toSet();
 
-              for (final Map<String, dynamic> localItem in currentLocal) {
-                final String localKey = '${localItem['message_id']}_${localItem['user_id']}_${localItem['emoji']}';
-                if (!remoteKeys.contains(localKey)) {
-                  await localDataSource.deleteReaction(
-                    messageId: localItem['message_id'] as String,
-                    userId: localItem['user_id'] as String,
-                    emoji: localItem['emoji'] as String,
-                  );
+                  for (final Map<String, dynamic> localItem in currentLocal) {
+                    final String localKey = '${localItem['message_id']}_${localItem['user_id']}_${localItem['emoji']}';
+                    if (!remoteKeys.contains(localKey)) {
+                      await localDataSource.deleteReaction(
+                        messageId: localItem['message_id'] as String,
+                        userId: localItem['user_id'] as String,
+                        emoji: localItem['emoji'] as String,
+                      );
+                    }
+                  }
+
+                  if (remoteRows.isNotEmpty) {
+                    await localDataSource.saveReactions(remoteRows);
+                  }
+                } on Exception catch (e) {
+                  if (kDebugMode) {
+                    print('Erreur synchronisation réactions distantes: $e');
+                  }
                 }
-              }
-
-              if (remoteRows.isNotEmpty) {
-                await localDataSource.saveReactions(remoteRows);
-              }
-            } on Exception catch (e) {
-              if (kDebugMode) {
-                print('Erreur synchronisation réactions distantes: $e');
-              }
-            }
-          },
-          onError: (Object error) {
-            if (kDebugMode) {
-              print('Erreur stream réactions distantes: $error');
-            }
-          },
-        );
+              },
+              onError: (Object error) {
+                if (kDebugMode) {
+                  print('Erreur stream réactions distantes: $error');
+                }
+              },
+            );
       },
       onCancel: () async {
         await localSub?.cancel();
@@ -939,8 +912,7 @@ class ChatRepositoryImpl extends ChatRepository {
 
   Future<void> _syncPeersReadReceipts({required String roomId}) async {
     try {
-      final List<({String userId, DateTime lastReadAt})> peersLastRead =
-          await remoteDataSource.getRoomMembersLastRead(roomId: roomId);
+      final List<({String userId, DateTime lastReadAt})> peersLastRead = await remoteDataSource.getRoomMembersLastRead(roomId: roomId);
       for (final ({String userId, DateTime lastReadAt}) peer in peersLastRead) {
         await localDataSource.markMessagesAsReadByPeer(
           roomId: roomId,

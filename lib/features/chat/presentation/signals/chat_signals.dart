@@ -353,8 +353,9 @@ class ChatSignals {
               _rawEntities = entities;
               _markRoomAsReadLocally(roomId, entities.map((MessageEntity e) => e.id));
 
-              final bool hasUnreadFromPeers =
-                  entities.any((MessageEntity e) => e.senderId != currentUserId && !e.readBy.contains(currentUserId));
+              final bool hasUnreadFromPeers = entities.any(
+                (MessageEntity e) => e.senderId != currentUserId && !e.readBy.contains(currentUserId),
+              );
               if (hasUnreadFromPeers) {
                 unawaited(markRoomMessagesAsReadUseCase(roomId: roomId));
                 if (_typingChannel != null) {

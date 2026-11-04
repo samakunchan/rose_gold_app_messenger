@@ -13,11 +13,7 @@ abstract class ChatLocalDataSource {
   Future<List<MessageEntity>> searchMessages({required String query, String? roomId});
   Future<void> deleteMessage({required String messageId});
   Future<void> clearRoom({required String roomId});
-  Future<void> markMessagesAsReadByPeer({
-    required String roomId,
-    required String peerUserId,
-    DateTime? readBefore,
-  });
+  Future<void> markMessagesAsReadByPeer({required String roomId, required String peerUserId, DateTime? readBefore});
 
   // Reactions locales
   Future<void> saveReaction({
@@ -27,11 +23,7 @@ abstract class ChatLocalDataSource {
     required String emoji,
     String? createdAt,
   });
-  Future<void> deleteReaction({
-    required String messageId,
-    required String userId,
-    String? emoji,
-  });
+  Future<void> deleteReaction({required String messageId, required String userId, String? emoji});
   Future<void> saveReactions(List<Map<String, dynamic>> reactionRows);
   Future<List<Map<String, dynamic>>> getRoomReactions({required String roomId});
   Stream<List<Map<String, dynamic>>> watchRoomReactions({required String roomId});
@@ -121,10 +113,7 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
   }
 
   @override
-  Future<List<MessageEntity>> searchMessages({
-    required String query,
-    String? roomId,
-  }) async {
+  Future<List<MessageEntity>> searchMessages({required String query, String? roomId}) async {
     final SimpleSelectStatement<$LocalMessagesTable, LocalMessage> statement = database.select(database.localMessages)
       ..where(($LocalMessagesTable tbl) {
         final Expression<bool> contentMatch = tbl.decryptedContent.like('%$query%');
@@ -154,11 +143,7 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
   }
 
   @override
-  Future<void> markMessagesAsReadByPeer({
-    required String roomId,
-    required String peerUserId,
-    DateTime? readBefore,
-  }) async {
+  Future<void> markMessagesAsReadByPeer({required String roomId, required String peerUserId, DateTime? readBefore}) async {
     final SimpleSelectStatement<$LocalMessagesTable, LocalMessage> query = database.select(database.localMessages)
       ..where(($LocalMessagesTable tbl) => tbl.roomId.equals(roomId) & tbl.senderId.isNotValue(peerUserId));
 
@@ -186,8 +171,9 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
 
       if (!readBy.contains(peerUserId)) {
         final List<String> updated = <String>[...readBy, peerUserId];
-        await (database.update(database.localMessages)..where(($LocalMessagesTable tbl) => tbl.id.equals(row.id)))
-            .write(LocalMessagesCompanion(readBy: Value<String?>(jsonEncode(updated))));
+        await (database.update(
+          database.localMessages,
+        )..where(($LocalMessagesTable tbl) => tbl.id.equals(row.id))).write(LocalMessagesCompanion(readBy: Value<String?>(jsonEncode(updated))));
       }
     }
   }
@@ -218,18 +204,14 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
   }
 
   @override
-  Future<void> deleteReaction({
-    required String messageId,
-    required String userId,
-    String? emoji,
-  }) async {
+  Future<void> deleteReaction({required String messageId, required String userId, String? emoji}) async {
     if (emoji != null) {
       final String id = '${messageId}_${userId}_$emoji';
       await (database.delete(database.localReactions)..where(($LocalReactionsTable tbl) => tbl.id.equals(id))).go();
     } else {
-      await (database.delete(database.localReactions)
-            ..where(($LocalReactionsTable tbl) => tbl.messageId.equals(messageId) & tbl.userId.equals(userId)))
-          .go();
+      await (database.delete(
+        database.localReactions,
+      )..where(($LocalReactionsTable tbl) => tbl.messageId.equals(messageId) & tbl.userId.equals(userId))).go();
     }
   }
 
@@ -264,14 +246,18 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
     final SimpleSelectStatement<$LocalReactionsTable, LocalReaction> query = database.select(database.localReactions)
       ..where(($LocalReactionsTable tbl) => tbl.roomId.equals(roomId));
     final List<LocalReaction> rows = await query.get();
-    return rows.map((LocalReaction r) => <String, dynamic>{
-      'id': r.id,
-      'room_id': r.roomId,
-      'message_id': r.messageId,
-      'user_id': r.userId,
-      'emoji': r.emoji,
-      'created_at': r.createdAt,
-    }).toList();
+    return rows
+        .map(
+          (LocalReaction r) => <String, dynamic>{
+            'id': r.id,
+            'room_id': r.roomId,
+            'message_id': r.messageId,
+            'user_id': r.userId,
+            'emoji': r.emoji,
+            'created_at': r.createdAt,
+          },
+        )
+        .toList();
   }
 
   @override
@@ -279,14 +265,18 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
     final SimpleSelectStatement<$LocalReactionsTable, LocalReaction> query = database.select(database.localReactions)
       ..where(($LocalReactionsTable tbl) => tbl.roomId.equals(roomId));
     return query.watch().map((List<LocalReaction> rows) {
-      return rows.map((LocalReaction r) => <String, dynamic>{
-        'id': r.id,
-        'room_id': r.roomId,
-        'message_id': r.messageId,
-        'user_id': r.userId,
-        'emoji': r.emoji,
-        'created_at': r.createdAt,
-      }).toList();
+      return rows
+          .map(
+            (LocalReaction r) => <String, dynamic>{
+              'id': r.id,
+              'room_id': r.roomId,
+              'message_id': r.messageId,
+              'user_id': r.userId,
+              'emoji': r.emoji,
+              'created_at': r.createdAt,
+            },
+          )
+          .toList();
     });
   }
 
