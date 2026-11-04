@@ -330,294 +330,341 @@ class ChatRepositoryImpl extends ChatRepository {
 
   @override
   Stream<Either<Failure, List<MessageEntity>>> getChatMessagesStream({required GetChatMessagesStreamParams params}) {
-    return remoteDataSource.messagesStream(roomId: params.roomId).asyncMap((List<MessageModel> models) async {
-      try {
-        final String userId = _currentUserId;
+    late final StreamController<Either<Failure, List<MessageEntity>>> controller;
+    StreamSubscription<List<MessageEntity>>? localSub;
+    StreamSubscription<List<MessageModel>>? remoteSub;
 
-        // 1. Charger le cache local Drift
-        final List<MessageEntity> cachedList = await localDataSource.getRoomMessages(roomId: params.roomId);
-        final Map<String, MessageEntity> cachedMap = <String, MessageEntity>{
-          for (final MessageEntity m in cachedList) m.id: m,
-        };
-
-        // 2. Construire l'ensemble ordonné des clés publiques candidates pour ce salon
-        final Set<String> candidatePeerKeys = <String>{};
-
-        if (params.peerPublicKeyBase64 != null) {
-          candidatePeerKeys.add(params.peerPublicKeyBase64!);
-        }
-
-        // a) Membres actifs du salon
-        final List<String> activePeerKeys = await remoteDataSource.getActiveRoomPeerPublicKeys(roomId: params.roomId);
-        candidatePeerKeys.addAll(activePeerKeys);
-
-        // b) Expéditeurs des messages du salon (même ceux qui ont quitté le salon)
-        final List<String> senderUserIds = models.map((MessageModel m) => m.senderId).where((String id) => id != userId).toSet().toList();
-        final List<String> senderKeys = await remoteDataSource.getPublicKeysByUserIds(userIds: senderUserIds);
-        candidatePeerKeys.addAll(senderKeys);
-
-        // c) Clés mémorisées dans l'historique local du salon
-        final List<String> rememberedKeys = await cryptoDataSource.getRememberedRoomPeerKeys(
-          userId: userId,
-          roomId: params.roomId,
+    controller = StreamController<Either<Failure, List<MessageEntity>>>(
+      onListen: () {
+        // 1. Émettre immédiatement le contenu de la base locale Drift (Source de vérité)
+        localSub = localDataSource.watchRoomMessages(roomId: params.roomId).listen(
+          (List<MessageEntity> messages) {
+            if (!controller.isClosed) {
+              controller.add(Right<Failure, List<MessageEntity>>(messages));
+            }
+          },
+          onError: (Object error) {
+            if (!controller.isClosed) {
+              controller.add(const Left<Failure, List<MessageEntity>>(ChatFailure()));
+            }
+          },
         );
-        candidatePeerKeys.addAll(rememberedKeys);
 
-        // Mémoriser toutes les nouvelles clés de pairs découvertes pour ce salon
-        for (final String peerKey in candidatePeerKeys) {
-          unawaited(
-            cryptoDataSource.rememberRoomPeerKey(
-              userId: userId,
-              roomId: params.roomId,
-              peerPublicKeyBase64: peerKey,
-            ),
-          );
-        }
+        // 2. Écouter la boîte aux lettres temporaire Supabase en arrière-plan
+        remoteSub = remoteDataSource.messagesStream(roomId: params.roomId).listen(
+          (List<MessageModel> models) {
+            unawaited(_ingestRemoteMessages(params: params, models: models));
+          },
+          onError: (Object error) {
+            if (kDebugMode) {
+              print('Erreur écoute relais Supabase: $error');
+            }
+          },
+        );
+      },
+      onCancel: () async {
+        await localSub?.cancel();
+        await remoteSub?.cancel();
+      },
+    );
 
-        // d) Clé personnelle (pour les messages écrits quand on était seul)
-        final String selfKey = await cryptoDataSource.getPublicKeyBase64(userId: userId);
-        candidatePeerKeys.add(selfKey);
+    return controller.stream;
+  }
 
-        // 3. Obtenir toutes les clés de salon connues ou disponibles pour cet utilisateur
-        final Map<String, SecretKey> roomKeysByFingerprint = <String, SecretKey>{};
-        SecretKey? latestRoomKey;
-        try {
-          final List<Map<String, dynamic>> userRoomKeyRows = await remoteDataSource.getRoomKeysForUser(
-            roomId: params.roomId,
+  Future<void> _ingestRemoteMessages({
+    required GetChatMessagesStreamParams params,
+    required List<MessageModel> models,
+  }) async {
+    if (models.isEmpty) {
+      return;
+    }
+
+    try {
+      final String userId = _currentUserId;
+
+      // 1. Charger le cache local Drift
+      final List<MessageEntity> cachedList = await localDataSource.getRoomMessages(roomId: params.roomId);
+      final Map<String, MessageEntity> cachedMap = <String, MessageEntity>{
+        for (final MessageEntity m in cachedList) m.id: m,
+      };
+
+      // 2. Construire l'ensemble ordonné des clés publiques candidates pour ce salon
+      final Set<String> candidatePeerKeys = <String>{};
+
+      if (params.peerPublicKeyBase64 != null) {
+        candidatePeerKeys.add(params.peerPublicKeyBase64!);
+      }
+
+      // a) Membres actifs du salon
+      final List<String> activePeerKeys = await remoteDataSource.getActiveRoomPeerPublicKeys(roomId: params.roomId);
+      candidatePeerKeys.addAll(activePeerKeys);
+
+      // b) Expéditeurs des messages du salon (même ceux qui ont quitté le salon)
+      final List<String> senderUserIds = models.map((MessageModel m) => m.senderId).where((String id) => id != userId).toSet().toList();
+      final List<String> senderKeys = await remoteDataSource.getPublicKeysByUserIds(userIds: senderUserIds);
+      candidatePeerKeys.addAll(senderKeys);
+
+      // c) Clés mémorisées dans l'historique local du salon
+      final List<String> rememberedKeys = await cryptoDataSource.getRememberedRoomPeerKeys(
+        userId: userId,
+        roomId: params.roomId,
+      );
+      candidatePeerKeys.addAll(rememberedKeys);
+
+      // Mémoriser toutes les nouvelles clés de pairs découvertes pour ce salon
+      for (final String peerKey in candidatePeerKeys) {
+        unawaited(
+          cryptoDataSource.rememberRoomPeerKey(
             userId: userId,
-          );
+            roomId: params.roomId,
+            peerPublicKeyBase64: peerKey,
+          ),
+        );
+      }
 
-          for (final Map<String, dynamic> row in userRoomKeyRows) {
-            try {
-              final String? rowFp = row['key_fingerprint'] as String?;
-              SecretKey? k;
+      // d) Clé personnelle (pour les messages écrits quand on était seul)
+      final String selfKey = await cryptoDataSource.getPublicKeyBase64(userId: userId);
+      candidatePeerKeys.add(selfKey);
 
-              if (rowFp != null && rowFp.isNotEmpty) {
-                k = await cryptoDataSource.getRoomKey(
+      // 3. Obtenir toutes les clés de salon connues ou disponibles pour cet utilisateur
+      final Map<String, SecretKey> roomKeysByFingerprint = <String, SecretKey>{};
+      SecretKey? latestRoomKey;
+      try {
+        final List<Map<String, dynamic>> userRoomKeyRows = await remoteDataSource.getRoomKeysForUser(
+          roomId: params.roomId,
+          userId: userId,
+        );
+
+        for (final Map<String, dynamic> row in userRoomKeyRows) {
+          try {
+            final String? rowFp = row['key_fingerprint'] as String?;
+            SecretKey? k;
+
+            if (rowFp != null && rowFp.isNotEmpty) {
+              k = await cryptoDataSource.getRoomKey(
+                userId: userId,
+                roomId: params.roomId,
+                fingerprint: rowFp,
+              );
+            }
+
+            if (k == null) {
+              final String encryptedKey = row['encrypted_key'] as String;
+              final String nonce = row['nonce'] as String;
+              final String senderId = row['sender_id'] as String;
+
+              final String senderPubKey = senderId == userId
+                  ? await cryptoDataSource.getPublicKeyBase64(userId: userId)
+                  : (await remoteDataSource.getPeerPublicKey(userId: senderId))?.publicKey ?? '';
+
+              if (senderPubKey.isNotEmpty) {
+                final SecretKey pairwiseKey = await cryptoDataSource.deriveSharedKey(
                   userId: userId,
+                  peerPublicKeyBase64: senderPubKey,
+                  roomId: params.roomId,
+                );
+
+                k = await cryptoDataSource.decryptRoomKey(
+                  userId: userId,
+                  encryptedKeyBase64: encryptedKey,
+                  nonceBase64: nonce,
+                  pairwiseKey: pairwiseKey,
                   roomId: params.roomId,
                   fingerprint: rowFp,
                 );
               }
+            }
 
-              if (k == null) {
-                final String encryptedKey = row['encrypted_key'] as String;
-                final String nonce = row['nonce'] as String;
-                final String senderId = row['sender_id'] as String;
-
-                final String senderPubKey = senderId == userId
-                    ? await cryptoDataSource.getPublicKeyBase64(userId: userId)
-                    : (await remoteDataSource.getPeerPublicKey(userId: senderId))?.publicKey ?? '';
-
-                if (senderPubKey.isNotEmpty) {
-                  final SecretKey pairwiseKey = await cryptoDataSource.deriveSharedKey(
-                    userId: userId,
-                    peerPublicKeyBase64: senderPubKey,
-                    roomId: params.roomId,
-                  );
-
-                  k = await cryptoDataSource.decryptRoomKey(
-                    userId: userId,
-                    encryptedKeyBase64: encryptedKey,
-                    nonceBase64: nonce,
-                    pairwiseKey: pairwiseKey,
-                    roomId: params.roomId,
-                    fingerprint: rowFp,
-                  );
-                }
-              }
-
-              if (k != null) {
-                final String fp = (rowFp != null && rowFp.isNotEmpty) ? rowFp : await cryptoDataSource.getSecretKeyFingerprint(k);
-                roomKeysByFingerprint[fp] = k;
-                latestRoomKey = k;
-              }
-            } on Exception catch (e) {
-              if (kDebugMode) {
-                print('Erreur déchiffrement d‘une clé de salon: $e');
-              }
+            if (k != null) {
+              final String fp = (rowFp != null && rowFp.isNotEmpty) ? rowFp : await cryptoDataSource.getSecretKeyFingerprint(k);
+              roomKeysByFingerprint[fp] = k;
+              latestRoomKey = k;
+            }
+          } on Exception catch (e) {
+            if (kDebugMode) {
+              print('Erreur déchiffrement d‘une clé de salon: $e');
             }
           }
-
-          if (latestRoomKey == null) {
-            latestRoomKey = await _getOrEnsureRoomKey(
-              userId: userId,
-              roomId: params.roomId,
-              peerPublicKeyBase64: params.peerPublicKeyBase64,
-            );
-            final String fp = await cryptoDataSource.getSecretKeyFingerprint(latestRoomKey);
-            roomKeysByFingerprint[fp] = latestRoomKey;
-          }
-        } on Exception catch (e) {
-          if (kDebugMode) {
-            print('Erreur récupération roomKeys: $e');
-          }
         }
 
-        // 4. Dériver les SecretKeys bilatérales correspondantes (Rétrocompatibilité)
-        final List<SecretKey> candidateSecretKeys = <SecretKey>[];
-        for (final String peerKey in candidatePeerKeys) {
-          final SecretKey sk = await cryptoDataSource.deriveSharedKey(
+        if (latestRoomKey == null) {
+          latestRoomKey = await _getOrEnsureRoomKey(
             userId: userId,
-            peerPublicKeyBase64: peerKey,
             roomId: params.roomId,
+            peerPublicKeyBase64: params.peerPublicKeyBase64,
           );
-          candidateSecretKeys.add(sk);
+          final String fp = await cryptoDataSource.getSecretKeyFingerprint(latestRoomKey);
+          roomKeysByFingerprint[fp] = latestRoomKey;
+        }
+      } on Exception catch (e) {
+        if (kDebugMode) {
+          print('Erreur récupération roomKeys: $e');
+        }
+      }
+
+      // 4. Dériver les SecretKeys bilatérales correspondantes (Rétrocompatibilité)
+      final List<SecretKey> candidateSecretKeys = <SecretKey>[];
+      for (final String peerKey in candidatePeerKeys) {
+        final SecretKey sk = await cryptoDataSource.deriveSharedKey(
+          userId: userId,
+          peerPublicKeyBase64: peerKey,
+          roomId: params.roomId,
+        );
+        candidateSecretKeys.add(sk);
+      }
+
+      // 5. Récupérer les profils (username + avatar_url) de tous les expéditeurs
+      final List<String> allSenderIds = models.map((MessageModel m) => m.senderId).toSet().toList();
+      final Map<String, ({String username, String? avatarUrl})> profilesByUserId = await remoteDataSource.getProfilesByUserIds(
+        userIds: allSenderIds,
+      );
+
+      // 6. Déchiffrer uniquement les messages appartenant aux époques où l'utilisateur était présent
+      final List<MessageEntity> newlyDecrypted = <MessageEntity>[];
+      bool hasUnreadFromPeers = false;
+
+      for (final MessageModel model in models) {
+        // Ignorer tout message d'une époque pour laquelle l'utilisateur ne possède pas la clé
+        final bool hasEpochKey = roomKeysByFingerprint.containsKey(model.keyFingerprint) || model.senderId == userId;
+        if (!hasEpochKey) {
+          continue;
         }
 
-        // 5. Récupérer les profils (username + avatar_url) de tous les expéditeurs
-        final List<String> allSenderIds = models.map((MessageModel m) => m.senderId).toSet().toList();
-        final Map<String, ({String username, String? avatarUrl})> profilesByUserId = await remoteDataSource.getProfilesByUserIds(
-          userIds: allSenderIds,
-        );
+        if (model.senderId != userId && !model.readBy.contains(userId)) {
+          hasUnreadFromPeers = true;
+        }
 
-        // 6. Déchiffrer uniquement les messages appartenant aux époques où l'utilisateur était présent
-        final List<MessageEntity> entities = <MessageEntity>[];
-        final List<MessageEntity> newlyDecrypted = <MessageEntity>[];
-        bool hasUnreadFromPeers = false;
+        final ({String username, String? avatarUrl})? senderProfile = profilesByUserId[model.senderId];
 
-        for (final MessageModel model in models) {
-          // Ignorer tout message d'une époque pour laquelle l'utilisateur ne possède pas la clé
-          final bool hasEpochKey = roomKeysByFingerprint.containsKey(model.keyFingerprint) || model.senderId == userId;
-          if (!hasEpochKey) {
+        // Vérifier si le message est déjà en cache local
+        if (cachedMap.containsKey(model.id)) {
+          final MessageEntity cachedEntity = cachedMap[model.id]!;
+          if (!cachedEntity.decryptedContent.contains('🔒')) {
+            // Mettre à jour readBy ou le profil si changement
+            final bool readByChanged = !setEquals(cachedEntity.readBy.toSet(), model.readBy.toSet());
+            final bool profileChanged = senderProfile?.username != null && cachedEntity.senderUsername != senderProfile?.username;
+
+            if (readByChanged || profileChanged) {
+              final MessageEntity updated = MessageEntity(
+                id: cachedEntity.id,
+                roomId: cachedEntity.roomId,
+                senderId: cachedEntity.senderId,
+                decryptedContent: cachedEntity.decryptedContent,
+                keyFingerprint: cachedEntity.keyFingerprint,
+                createdAt: cachedEntity.createdAt,
+                senderUsername: senderProfile?.username ?? cachedEntity.senderUsername,
+                senderAvatarUrl: senderProfile?.avatarUrl ?? cachedEntity.senderAvatarUrl,
+                mediaUrl: cachedEntity.mediaUrl,
+                attachment: cachedEntity.attachment,
+                readBy: model.readBy,
+              );
+              newlyDecrypted.add(updated);
+            }
             continue;
           }
+        }
 
-          if (model.senderId != userId && !model.readBy.contains(userId)) {
-            hasUnreadFromPeers = true;
+        String? decryptedPayload;
+
+        // Essai 1 : Déchiffrement direct par correspondance exacte d'empreinte de clé
+        final SecretKey? matchingRoomKey = roomKeysByFingerprint[model.keyFingerprint];
+        if (matchingRoomKey != null) {
+          try {
+            decryptedPayload = await cryptoDataSource.decrypt(
+              ciphertextBase64: model.ciphertext,
+              nonceBase64: model.nonce,
+              secretKey: matchingRoomKey,
+            );
+          } on Exception {
+            // Échec si altération ou clé incorrecte
           }
+        }
 
-          final ({String username, String? avatarUrl})? senderProfile = profilesByUserId[model.senderId];
-
-          // Utiliser le cache local s'il contient déjà le texte en clair
-          if (cachedMap.containsKey(model.id)) {
-            final MessageEntity cachedEntity = cachedMap[model.id]!;
-            if (!cachedEntity.decryptedContent.contains('🔒')) {
-              entities.add(
-                MessageEntity(
-                  id: cachedEntity.id,
-                  roomId: cachedEntity.roomId,
-                  senderId: cachedEntity.senderId,
-                  decryptedContent: cachedEntity.decryptedContent,
-                  keyFingerprint: cachedEntity.keyFingerprint,
-                  createdAt: cachedEntity.createdAt,
-                  senderUsername: senderProfile?.username ?? cachedEntity.senderUsername,
-                  senderAvatarUrl: senderProfile?.avatarUrl ?? cachedEntity.senderAvatarUrl,
-                  mediaUrl: cachedEntity.mediaUrl,
-                  attachment: cachedEntity.attachment,
-                  readBy: model.readBy,
-                ),
-              );
-              continue;
-            }
-          }
-
-          String? decryptedPayload;
-
-          // Essai 1 : Déchiffrement direct par correspondance exacte d'empreinte de clé
-          final SecretKey? matchingRoomKey = roomKeysByFingerprint[model.keyFingerprint];
-          if (matchingRoomKey != null) {
+        // Essai 2 : Déchiffrement avec toutes les autres clés de salon connues
+        if (decryptedPayload == null) {
+          for (final SecretKey rk in roomKeysByFingerprint.values) {
+            if (rk == matchingRoomKey) continue;
             try {
               decryptedPayload = await cryptoDataSource.decrypt(
                 ciphertextBase64: model.ciphertext,
                 nonceBase64: model.nonce,
-                secretKey: matchingRoomKey,
+                secretKey: rk,
               );
+              break;
             } on Exception {
-              // Échec si altération ou clé incorrecte
+              // Tenter la clé suivante
             }
           }
+        }
 
-          // Essai 2 : Déchiffrement avec toutes les autres clés de salon connues
-          if (decryptedPayload == null) {
-            for (final SecretKey rk in roomKeysByFingerprint.values) {
-              if (rk == matchingRoomKey) continue;
-              try {
-                decryptedPayload = await cryptoDataSource.decrypt(
-                  ciphertextBase64: model.ciphertext,
-                  nonceBase64: model.nonce,
-                  secretKey: rk,
-                );
-                break;
-              } on Exception {
-                // Tenter la clé suivante
-              }
+        // Essai 3 : Rétrocompatibilité avec les clés bilatérales candidates
+        if (decryptedPayload == null) {
+          for (final SecretKey sk in candidateSecretKeys) {
+            try {
+              decryptedPayload = await cryptoDataSource.decrypt(
+                ciphertextBase64: model.ciphertext,
+                nonceBase64: model.nonce,
+                secretKey: sk,
+              );
+              break;
+            } on Exception {
+              // Échec normal pour une mauvaise clé : continuer vers la clé candidate suivante
             }
           }
+        }
 
-          // Essai 3 : Rétrocompatibilité avec les clés bilatérales candidates
-          if (decryptedPayload == null) {
-            for (final SecretKey sk in candidateSecretKeys) {
-              try {
-                decryptedPayload = await cryptoDataSource.decrypt(
-                  ciphertextBase64: model.ciphertext,
-                  nonceBase64: model.nonce,
-                  secretKey: sk,
-                );
-                break;
-              } on Exception {
-                // Échec normal pour une mauvaise clé : continuer vers la clé candidate suivante
-              }
+        if (decryptedPayload == null) {
+          continue;
+        }
+
+        String finalText = decryptedPayload;
+        EncryptedMediaAttachment? attachment;
+
+        try {
+          final dynamic decoded = jsonDecode(decryptedPayload);
+          if (decoded is Map<String, dynamic> && decoded.containsKey('attachment')) {
+            final dynamic textVal = decoded['text'];
+            finalText = textVal is String ? textVal : '';
+            final dynamic rawAttachment = decoded['attachment'];
+            if (rawAttachment is Map<String, dynamic>) {
+              attachment = EncryptedMediaAttachment.fromJson(rawAttachment);
             }
           }
-
-          if (decryptedPayload == null) {
-            continue;
-          }
-
-          String finalText = decryptedPayload;
-          EncryptedMediaAttachment? attachment;
-
-          try {
-            final dynamic decoded = jsonDecode(decryptedPayload);
-            if (decoded is Map<String, dynamic> && decoded.containsKey('attachment')) {
-              final dynamic textVal = decoded['text'];
-              finalText = textVal is String ? textVal : '';
-              final dynamic rawAttachment = decoded['attachment'];
-              if (rawAttachment is Map<String, dynamic>) {
-                attachment = EncryptedMediaAttachment.fromJson(rawAttachment);
-              }
-            }
-          } on Exception {
-            // Format de message texte brut classique (rétro-compatible)
-          }
-
-          final MessageEntity entity = MessageEntity(
-            id: model.id,
-            roomId: model.roomId,
-            senderId: model.senderId,
-            decryptedContent: finalText,
-            keyFingerprint: model.keyFingerprint,
-            createdAt: model.createdAt,
-            senderUsername: senderProfile?.username,
-            senderAvatarUrl: senderProfile?.avatarUrl,
-            mediaUrl: model.mediaUrl,
-            attachment: attachment,
-            readBy: model.readBy,
-          );
-
-          entities.add(entity);
-          newlyDecrypted.add(entity);
+        } on Exception {
+          // Format de message texte brut classique (rétro-compatible)
         }
 
-        // Marquer comme lus en temps réel les nouveaux messages reçus dans ce salon
-        if (hasUnreadFromPeers) {
-          unawaited(remoteDataSource.markRoomMessagesAsRead(roomId: params.roomId));
-        }
+        final MessageEntity entity = MessageEntity(
+          id: model.id,
+          roomId: model.roomId,
+          senderId: model.senderId,
+          decryptedContent: finalText,
+          keyFingerprint: model.keyFingerprint,
+          createdAt: model.createdAt,
+          senderUsername: senderProfile?.username,
+          senderAvatarUrl: senderProfile?.avatarUrl,
+          mediaUrl: model.mediaUrl,
+          attachment: attachment,
+          readBy: model.readBy,
+        );
 
-        // Sauvegarder uniquement les messages déchiffrés avec succès dans Drift
-        if (newlyDecrypted.isNotEmpty) {
-          unawaited(localDataSource.saveMessages(newlyDecrypted));
-        }
-
-        return Right<Failure, List<MessageEntity>>(entities);
-      } on Exception catch (e, stack) {
-        if (kDebugMode) {
-          print('Erreur getChatMessagesStream: $e\n$stack');
-        }
-        return const Left<Failure, List<MessageEntity>>(ChatFailure());
+        newlyDecrypted.add(entity);
       }
-    });
+
+      // Marquer comme lus en temps réel les nouveaux messages reçus dans ce salon sur le serveur
+      if (hasUnreadFromPeers) {
+        unawaited(remoteDataSource.markRoomMessagesAsRead(roomId: params.roomId));
+      }
+
+      // Sauvegarder uniquement les messages déchiffrés avec succès dans Drift
+      if (newlyDecrypted.isNotEmpty) {
+        await localDataSource.saveMessages(newlyDecrypted);
+      }
+    } on Exception catch (e, stack) {
+      if (kDebugMode) {
+        print('Erreur _ingestRemoteMessages: $e\n$stack');
+      }
+    }
   }
 
   @override
@@ -783,6 +830,30 @@ class ChatRepositoryImpl extends ChatRepository {
   @override
   Future<Either<Failure, void>> toggleReaction({required ToggleMessageReactionParams params}) async {
     try {
+      final String userId = _currentUserId;
+      if (userId.isNotEmpty) {
+        final List<Map<String, dynamic>> existing = await localDataSource.getRoomReactions(roomId: params.roomId);
+        final bool alreadyReacted = existing.any(
+          (Map<String, dynamic> r) =>
+              r['message_id'] == params.messageId && r['user_id'] == userId && r['emoji'] == params.emoji,
+        );
+
+        if (alreadyReacted) {
+          await localDataSource.deleteReaction(
+            messageId: params.messageId,
+            userId: userId,
+            emoji: params.emoji,
+          );
+        } else {
+          await localDataSource.saveReaction(
+            roomId: params.roomId,
+            messageId: params.messageId,
+            userId: userId,
+            emoji: params.emoji,
+          );
+        }
+      }
+
       await remoteDataSource.toggleReaction(
         roomId: params.roomId,
         messageId: params.messageId,
@@ -799,6 +870,63 @@ class ChatRepositoryImpl extends ChatRepository {
 
   @override
   Stream<List<Map<String, dynamic>>> getRoomReactionsStream({required String roomId}) {
-    return remoteDataSource.getRoomReactionsStream(roomId: roomId);
+    late final StreamController<List<Map<String, dynamic>>> controller;
+    StreamSubscription<List<Map<String, dynamic>>>? localSub;
+    StreamSubscription<List<Map<String, dynamic>>>? remoteSub;
+
+    controller = StreamController<List<Map<String, dynamic>>>(
+      onListen: () {
+        // 1. Émettre les réactions depuis la base locale Drift
+        localSub = localDataSource.watchRoomReactions(roomId: roomId).listen(
+          (List<Map<String, dynamic>> reactions) {
+            if (!controller.isClosed) {
+              controller.add(reactions);
+            }
+          },
+        );
+
+        // 2. Synchroniser les réactions distantes éphémères depuis Supabase
+        remoteSub = remoteDataSource.getRoomReactionsStream(roomId: roomId).listen(
+          (List<Map<String, dynamic>> remoteRows) async {
+            try {
+              final List<Map<String, dynamic>> currentLocal = await localDataSource.getRoomReactions(roomId: roomId);
+              final Set<String> remoteIds = remoteRows
+                  .map((Map<String, dynamic> r) => r['id']?.toString() ?? '${r['message_id']}_${r['user_id']}_${r['emoji']}')
+                  .toSet();
+
+              for (final Map<String, dynamic> localItem in currentLocal) {
+                final String localId = localItem['id']?.toString() ?? '${localItem['message_id']}_${localItem['user_id']}_${localItem['emoji']}';
+                if (!remoteIds.contains(localId)) {
+                  await localDataSource.deleteReaction(
+                    messageId: localItem['message_id'] as String,
+                    userId: localItem['user_id'] as String,
+                    emoji: localItem['emoji'] as String,
+                  );
+                }
+              }
+
+              if (remoteRows.isNotEmpty) {
+                await localDataSource.saveReactions(remoteRows);
+              }
+            } on Exception catch (e) {
+              if (kDebugMode) {
+                print('Erreur synchronisation réactions distantes: $e');
+              }
+            }
+          },
+          onError: (Object error) {
+            if (kDebugMode) {
+              print('Erreur stream réactions distantes: $error');
+            }
+          },
+        );
+      },
+      onCancel: () async {
+        await localSub?.cancel();
+        await remoteSub?.cancel();
+      },
+    );
+
+    return controller.stream;
   }
 }

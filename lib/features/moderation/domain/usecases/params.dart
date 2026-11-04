@@ -64,6 +64,7 @@ class ReportMessageParams extends Equatable {
     required this.roomId,
     required this.messageId,
     required this.reason,
+    this.reportedContent,
     this.details,
     this.blockUser = false,
   });
@@ -72,9 +73,18 @@ class ReportMessageParams extends Equatable {
   final String roomId;
   final String messageId;
   final String reason;
+  final String? reportedContent;
   final String? details;
   final bool blockUser;
 
   @override
-  List<Object?> get props => <Object?>[reportedUserId, roomId, messageId, reason, details, blockUser];
+  List<Object?> get props => <Object?>[
+    reportedUserId,
+    roomId,
+    messageId,
+    reason,
+    reportedContent,
+    details,
+    blockUser,
+  ];
 }

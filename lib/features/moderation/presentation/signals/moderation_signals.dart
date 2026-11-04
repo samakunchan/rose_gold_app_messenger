@@ -185,6 +185,7 @@ class ModerationSignals {
     required String roomId,
     required String messageId,
     required String reason,
+    String? reportedContent,
     String? details,
     bool blockUser = false,
   }) async {
@@ -197,6 +198,7 @@ class ModerationSignals {
         roomId: roomId,
         messageId: messageId,
         reason: reason,
+        reportedContent: reportedContent,
         details: details,
         blockUser: blockUser,
       ),

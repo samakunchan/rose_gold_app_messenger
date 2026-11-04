@@ -1,16 +1,17 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:rose_gold_app_messenger/features/core/database/tables/local_messages_table.dart';
+import 'package:rose_gold_app_messenger/features/core/database/tables/local_reactions_table.dart';
 
 part 'app_database.g.dart';
 
-@DriftDatabase(tables: <Type>[LocalMessages])
+@DriftDatabase(tables: <Type>[LocalMessages, LocalReactions])
 class AppDatabase extends _$AppDatabase {
   new() : super(_openConnection());
   new forTesting(super.e);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -20,6 +21,12 @@ class AppDatabase extends _$AppDatabase {
     onUpgrade: (Migrator m, int from, int to) async {
       if (from < 2) {
         await m.addColumn(localMessages, localMessages.attachmentJson);
+      }
+      if (from < 3) {
+        await m.addColumn(localMessages, localMessages.senderUsername);
+        await m.addColumn(localMessages, localMessages.senderAvatarUrl);
+        await m.addColumn(localMessages, localMessages.readBy);
+        await m.createTable(localReactions);
       }
     },
   );

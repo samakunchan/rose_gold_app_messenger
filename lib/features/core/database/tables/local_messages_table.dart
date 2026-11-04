@@ -9,6 +9,9 @@ class LocalMessages extends Table {
   TextColumn get mediaUrl => text().nullable()();
   TextColumn get attachmentJson => text().nullable()();
   TextColumn get createdAt => text()();
+  TextColumn get senderUsername => text().nullable()();
+  TextColumn get senderAvatarUrl => text().nullable()();
+  TextColumn get readBy => text().nullable()();
 
   @override
   Set<Column<Object>>? get primaryKey => <Column<Object>>{id};

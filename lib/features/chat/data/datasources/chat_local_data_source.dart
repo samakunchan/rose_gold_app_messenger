@@ -13,6 +13,23 @@ abstract class ChatLocalDataSource {
   Future<List<MessageEntity>> searchMessages({required String query, String? roomId});
   Future<void> deleteMessage({required String messageId});
   Future<void> clearRoom({required String roomId});
+
+  // Reactions locales
+  Future<void> saveReaction({
+    required String roomId,
+    required String messageId,
+    required String userId,
+    required String emoji,
+    String? createdAt,
+  });
+  Future<void> deleteReaction({
+    required String messageId,
+    required String userId,
+    required String emoji,
+  });
+  Future<void> saveReactions(List<Map<String, dynamic>> reactionRows);
+  Future<List<Map<String, dynamic>>> getRoomReactions({required String roomId});
+  Stream<List<Map<String, dynamic>>> watchRoomReactions({required String roomId});
 }
 
 class ChatLocalDataSourceImpl extends ChatLocalDataSource {
@@ -23,6 +40,7 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
   @override
   Future<void> saveMessage(MessageEntity message) async {
     final String? attachmentJson = message.attachment != null ? jsonEncode(message.attachment!.toJson()) : null;
+    final String? readByJson = message.readBy.isNotEmpty ? jsonEncode(message.readBy) : null;
 
     await database
         .into(database.localMessages)
@@ -36,6 +54,9 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
             mediaUrl: Value<String?>(message.mediaUrl),
             attachmentJson: Value<String?>(attachmentJson),
             createdAt: message.createdAt,
+            senderUsername: Value<String?>(message.senderUsername),
+            senderAvatarUrl: Value<String?>(message.senderAvatarUrl),
+            readBy: Value<String?>(readByJson),
           ),
         );
   }
@@ -48,6 +69,8 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
         messages.map(
           (MessageEntity message) {
             final String? attachmentJson = message.attachment != null ? jsonEncode(message.attachment!.toJson()) : null;
+            final String? readByJson = message.readBy.isNotEmpty ? jsonEncode(message.readBy) : null;
+
             return LocalMessagesCompanion.insert(
               id: message.id,
               roomId: message.roomId,
@@ -57,6 +80,9 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
               mediaUrl: Value<String?>(message.mediaUrl),
               attachmentJson: Value<String?>(attachmentJson),
               createdAt: message.createdAt,
+              senderUsername: Value<String?>(message.senderUsername),
+              senderAvatarUrl: Value<String?>(message.senderAvatarUrl),
+              readBy: Value<String?>(readByJson),
             );
           },
         ),
@@ -113,11 +139,105 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
   @override
   Future<void> deleteMessage({required String messageId}) async {
     await (database.delete(database.localMessages)..where(($LocalMessagesTable tbl) => tbl.id.equals(messageId))).go();
+    await (database.delete(database.localReactions)..where(($LocalReactionsTable tbl) => tbl.messageId.equals(messageId))).go();
   }
 
   @override
   Future<void> clearRoom({required String roomId}) async {
     await (database.delete(database.localMessages)..where(($LocalMessagesTable tbl) => tbl.roomId.equals(roomId))).go();
+    await (database.delete(database.localReactions)..where(($LocalReactionsTable tbl) => tbl.roomId.equals(roomId))).go();
+  }
+
+  @override
+  Future<void> saveReaction({
+    required String roomId,
+    required String messageId,
+    required String userId,
+    required String emoji,
+    String? createdAt,
+  }) async {
+    final String id = '${messageId}_${userId}_$emoji';
+    final String effectiveCreatedAt = createdAt ?? DateTime.now().toUtc().toIso8601String();
+
+    await database
+        .into(database.localReactions)
+        .insertOnConflictUpdate(
+          LocalReactionsCompanion.insert(
+            id: id,
+            roomId: roomId,
+            messageId: messageId,
+            userId: userId,
+            emoji: emoji,
+            createdAt: effectiveCreatedAt,
+          ),
+        );
+  }
+
+  @override
+  Future<void> deleteReaction({
+    required String messageId,
+    required String userId,
+    required String emoji,
+  }) async {
+    final String id = '${messageId}_${userId}_$emoji';
+    await (database.delete(database.localReactions)..where(($LocalReactionsTable tbl) => tbl.id.equals(id))).go();
+  }
+
+  @override
+  Future<void> saveReactions(List<Map<String, dynamic>> reactionRows) async {
+    await database.batch((Batch batch) {
+      batch.insertAllOnConflictUpdate(
+        database.localReactions,
+        reactionRows.map((Map<String, dynamic> row) {
+          final String messageId = row['message_id'] as String;
+          final String userId = row['user_id'] as String;
+          final String emoji = row['emoji'] as String;
+          final String roomId = (row['room_id'] as String?) ?? '';
+          final String createdAt = (row['created_at'] as String?) ?? DateTime.now().toUtc().toIso8601String();
+          final String id = (row['id'] as String?) ?? '${messageId}_${userId}_$emoji';
+
+          return LocalReactionsCompanion.insert(
+            id: id,
+            roomId: roomId,
+            messageId: messageId,
+            userId: userId,
+            emoji: emoji,
+            createdAt: createdAt,
+          );
+        }),
+      );
+    });
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> getRoomReactions({required String roomId}) async {
+    final SimpleSelectStatement<$LocalReactionsTable, LocalReaction> query = database.select(database.localReactions)
+      ..where(($LocalReactionsTable tbl) => tbl.roomId.equals(roomId));
+    final List<LocalReaction> rows = await query.get();
+    return rows.map((LocalReaction r) => <String, dynamic>{
+      'id': r.id,
+      'room_id': r.roomId,
+      'message_id': r.messageId,
+      'user_id': r.userId,
+      'emoji': r.emoji,
+      'created_at': r.createdAt,
+    }).toList();
+  }
+
+  @override
+  Stream<List<Map<String, dynamic>>> watchRoomReactions({required String roomId}) {
+    final SimpleSelectStatement<$LocalReactionsTable, LocalReaction> query = database.select(database.localReactions)
+      ..where(($LocalReactionsTable tbl) => tbl.roomId.equals(roomId));
+    return query.watch().map((List<LocalReaction> rows) {
+      return rows.map((LocalReaction r) => <String, dynamic>{
+        'id': r.id,
+        'room_id': r.roomId,
+        'message_id': r.messageId,
+        'user_id': r.userId,
+        'emoji': r.emoji,
+        'created_at': r.createdAt,
+      }).toList();
+    });
   }
 
   MessageEntity _toEntity(LocalMessage row) {
@@ -133,6 +253,18 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
       }
     }
 
+    List<String> readBy = const <String>[];
+    if (row.readBy != null && row.readBy!.isNotEmpty) {
+      try {
+        final dynamic decoded = jsonDecode(row.readBy!);
+        if (decoded is List) {
+          readBy = decoded.map((Object? e) => e.toString()).toList();
+        }
+      } on Exception {
+        readBy = const <String>[];
+      }
+    }
+
     return MessageEntity(
       id: row.id,
       roomId: row.roomId,
@@ -140,8 +272,11 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
       decryptedContent: row.decryptedContent,
       keyFingerprint: row.keyFingerprint,
       createdAt: row.createdAt,
+      senderUsername: row.senderUsername,
+      senderAvatarUrl: row.senderAvatarUrl,
       mediaUrl: row.mediaUrl,
       attachment: attachment,
+      readBy: readBy,
     );
   }
 }

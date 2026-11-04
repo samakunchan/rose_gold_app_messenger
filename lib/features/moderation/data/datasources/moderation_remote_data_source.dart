@@ -25,6 +25,7 @@ abstract class ModerationRemoteDataSource {
     required String roomId,
     required String messageId,
     required String reason,
+    String? reportedContent,
     String? details,
     bool blockUser = false,
   });
@@ -184,6 +185,7 @@ class ModerationRemoteDataSourceImpl implements ModerationRemoteDataSource {
     required String roomId,
     required String messageId,
     required String reason,
+    String? reportedContent,
     String? details,
     bool blockUser = false,
   }) async {
@@ -198,6 +200,7 @@ class ModerationRemoteDataSourceImpl implements ModerationRemoteDataSource {
       'room_id': roomId,
       'message_id': messageId,
       'reason': reason,
+      if (reportedContent != null && reportedContent.trim().isNotEmpty) 'reported_message_content': reportedContent.trim(),
       if (details != null && details.trim().isNotEmpty) 'details': details.trim(),
     });
 

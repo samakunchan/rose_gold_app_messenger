@@ -65,6 +65,7 @@ class _ReportMessageBottomSheetState extends State<ReportMessageBottomSheet> {
       roomId: widget.roomId,
       messageId: widget.message.id,
       reason: _selectedReason!,
+      reportedContent: widget.message.content,
       details: _detailsController.text.trim().isEmpty ? null : _detailsController.text.trim(),
       blockUser: _blockUser,
     );
