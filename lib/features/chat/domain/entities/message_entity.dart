@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/encrypted_media_attachment.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reaction_group_entity.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reply_entity.dart';
 
 class MessageEntity extends Equatable {
   const new({
@@ -16,6 +17,7 @@ class MessageEntity extends Equatable {
     this.attachment,
     this.readBy = const <String>[],
     this.reactions = const <MessageReactionGroupEntity>[],
+    this.replyTo,
   });
 
   final String id;
@@ -30,6 +32,7 @@ class MessageEntity extends Equatable {
   final EncryptedMediaAttachment? attachment;
   final List<String> readBy;
   final List<MessageReactionGroupEntity> reactions;
+  final MessageReplyEntity? replyTo;
 
   @override
   List<Object?> get props => <Object?>[
@@ -45,5 +48,6 @@ class MessageEntity extends Equatable {
     attachment,
     readBy,
     reactions,
+    replyTo,
   ];
 }

@@ -11,7 +11,7 @@ class AppDatabase extends _$AppDatabase {
   new forTesting(super.e);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -27,6 +27,9 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(localMessages, localMessages.senderAvatarUrl);
         await m.addColumn(localMessages, localMessages.readBy);
         await m.createTable(localReactions);
+      }
+      if (from < 4) {
+        await m.addColumn(localMessages, localMessages.replyToJson);
       }
     },
   );

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/encrypted_media_attachment.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reaction_group_entity.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reply_entity.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 class MessageViewModel {
@@ -39,6 +40,41 @@ class MessageViewModel {
   bool get isRead => entity.readBy.any((String id) => id != entity.senderId);
   List<MessageReactionGroupEntity> get reactions => entity.reactions;
   bool get hasReactions => entity.reactions.isNotEmpty;
+  MessageReplyEntity? get replyTo => entity.replyTo;
+  bool get hasReply => entity.replyTo != null;
   String get createdAt => timeago.format(DateTime.parse(entity.createdAt), locale: _locale);
   String get hourTime => DateFormat('HH:mm', _locale).format(DateTime.parse(entity.createdAt).toLocal());
+
+  String get replyPreviewText {
+    if (content.isNotEmpty) {
+      return content;
+    }
+    if (isImage) {
+      return '📷 Photo';
+    }
+    if (isVideo) {
+      return '📹 Vidéo';
+    }
+    if (hasMedia) {
+      return '📎 Fichier';
+    }
+    return '';
+  }
+
+  String get rawSenderUsername {
+    final String? name = entity.senderUsername?.trim();
+    if (name != null && name.isNotEmpty) {
+      return name;
+    }
+    return 'Utilisateur';
+  }
+
+  MessageReplyEntity toReplyEntity() {
+    return MessageReplyEntity(
+      messageId: id,
+      senderId: senderId,
+      senderName: rawSenderUsername,
+      text: replyPreviewText,
+    );
+  }
 }

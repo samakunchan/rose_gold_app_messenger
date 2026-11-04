@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/encrypted_media_attachment.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_entity.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reply_entity.dart';
 import 'package:rose_gold_app_messenger/features/core/database/app_database.dart';
 
 abstract class ChatLocalDataSource {
@@ -38,6 +39,7 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
   Future<void> saveMessage(MessageEntity message) async {
     final String? attachmentJson = message.attachment != null ? jsonEncode(message.attachment!.toJson()) : null;
     final String? readByJson = message.readBy.isNotEmpty ? jsonEncode(message.readBy) : null;
+    final String? replyToJson = message.replyTo != null ? jsonEncode(message.replyTo!.toJson()) : null;
 
     await database
         .into(database.localMessages)
@@ -54,6 +56,7 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
             senderUsername: Value<String?>(message.senderUsername),
             senderAvatarUrl: Value<String?>(message.senderAvatarUrl),
             readBy: Value<String?>(readByJson),
+            replyToJson: Value<String?>(replyToJson),
           ),
         );
   }
@@ -67,6 +70,7 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
           (MessageEntity message) {
             final String? attachmentJson = message.attachment != null ? jsonEncode(message.attachment!.toJson()) : null;
             final String? readByJson = message.readBy.isNotEmpty ? jsonEncode(message.readBy) : null;
+            final String? replyToJson = message.replyTo != null ? jsonEncode(message.replyTo!.toJson()) : null;
 
             return LocalMessagesCompanion.insert(
               id: message.id,
@@ -80,6 +84,7 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
               senderUsername: Value<String?>(message.senderUsername),
               senderAvatarUrl: Value<String?>(message.senderAvatarUrl),
               readBy: Value<String?>(readByJson),
+              replyToJson: Value<String?>(replyToJson),
             );
           },
         ),
@@ -305,6 +310,18 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
       }
     }
 
+    MessageReplyEntity? replyTo;
+    if (row.replyToJson != null && row.replyToJson!.isNotEmpty) {
+      try {
+        final dynamic decoded = jsonDecode(row.replyToJson!);
+        if (decoded is Map<String, dynamic>) {
+          replyTo = MessageReplyEntity.fromJson(decoded);
+        }
+      } on Exception {
+        replyTo = null;
+      }
+    }
+
     return MessageEntity(
       id: row.id,
       roomId: row.roomId,
@@ -317,6 +334,7 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
       mediaUrl: row.mediaUrl,
       attachment: attachment,
       readBy: readBy,
+      replyTo: replyTo,
     );
   }
 }

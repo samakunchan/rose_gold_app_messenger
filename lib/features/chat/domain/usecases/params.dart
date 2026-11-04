@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:equatable/equatable.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reply_entity.dart';
 
 class SendEncryptedMessageParams extends Equatable {
   const new({
@@ -11,6 +12,7 @@ class SendEncryptedMessageParams extends Equatable {
     this.mediaBytes,
     this.mediaFileName,
     this.mediaMimeType,
+    this.replyTo,
   });
 
   final String roomId;
@@ -20,6 +22,7 @@ class SendEncryptedMessageParams extends Equatable {
   final Uint8List? mediaBytes;
   final String? mediaFileName;
   final String? mediaMimeType;
+  final MessageReplyEntity? replyTo;
 
   @override
   List<Object?> get props => <Object?>[
@@ -30,6 +33,7 @@ class SendEncryptedMessageParams extends Equatable {
     mediaBytes,
     mediaFileName,
     mediaMimeType,
+    replyTo,
   ];
 }
 

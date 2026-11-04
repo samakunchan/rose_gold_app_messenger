@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/encrypted_media_attachment.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reaction_group_entity.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reply_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/download_and_decrypt_media_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_chat_messages_stream_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_passphrase_use_case.dart';
@@ -63,6 +64,7 @@ class ChatSignals {
   final Signal<bool> isTyping = .new(false);
   final Signal<String?> currentRoomId = .new(null);
   final Signal<String?> selectedMessageId = signal<String?>(null);
+  final Signal<MessageViewModel?> replyingToMessage = signal<MessageViewModel?>(null);
   final Signal<Set<String>> revealedBlockedMessageIds = signal<Set<String>>(<String>{});
   final Signal<String?> currentPassphrase = signal<String?>(null);
   final Signal<List<MessageViewModel>> messages = signal<List<MessageViewModel>>(<MessageViewModel>[]);
@@ -111,6 +113,15 @@ class ChatSignals {
     if (selectedMessageId.value != null) {
       selectedMessageId.value = null;
     }
+  }
+
+  void setReplyTo(MessageViewModel message) {
+    replyingToMessage.value = message;
+    clearSelectedMessage();
+  }
+
+  void cancelReply() {
+    replyingToMessage.value = null;
   }
 
   void revealBlockedMessage(String messageId) {
@@ -407,6 +418,10 @@ class ChatSignals {
         });
       }
 
+      final String? resolvedSenderUsername = (e.senderUsername != null && e.senderUsername!.isNotEmpty)
+          ? e.senderUsername
+          : (e.senderId == currentUserId ? _cachedCurrentUsername : null);
+
       final MessageEntity enrichedEntity = MessageEntity(
         id: e.id,
         roomId: e.roomId,
@@ -414,12 +429,13 @@ class ChatSignals {
         decryptedContent: e.decryptedContent,
         keyFingerprint: e.keyFingerprint,
         createdAt: e.createdAt,
-        senderUsername: e.senderUsername,
+        senderUsername: resolvedSenderUsername,
         senderAvatarUrl: e.senderAvatarUrl,
         mediaUrl: e.mediaUrl,
         attachment: e.attachment,
         readBy: e.readBy,
         reactions: groups,
+        replyTo: e.replyTo,
       );
 
       return MessageViewModel(enrichedEntity, currentUserId: currentUserId);
@@ -630,11 +646,15 @@ class ChatSignals {
     Uint8List? mediaBytes,
     String? mediaFileName,
     String? mediaMimeType,
+    MessageReplyEntity? replyTo,
   }) async {
     final String trimmedText = plainText.trim();
     if (trimmedText.isEmpty && mediaBytes == null && mediaUrl == null) {
       return false;
     }
+
+    final MessageReplyEntity? effectiveReplyTo = replyTo ?? replyingToMessage.value?.toReplyEntity();
+    cancelReply();
 
     unawaited(setTyping(value: false));
     isSending.value = true;
@@ -647,6 +667,7 @@ class ChatSignals {
         mediaBytes: mediaBytes,
         mediaFileName: mediaFileName,
         mediaMimeType: mediaMimeType,
+        replyTo: effectiveReplyTo,
       ),
     );
 
@@ -733,6 +754,7 @@ class ChatSignals {
     _reactionsSubscription = null;
     currentRoomId.value = null;
     selectedMessageId.value = null;
+    replyingToMessage.value = null;
     revealedBlockedMessageIds.value = <String>{};
     messages.value = <MessageViewModel>[];
     _decryptedMediaCache.clear();

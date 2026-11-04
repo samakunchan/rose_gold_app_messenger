@@ -12,6 +12,7 @@ class LocalMessages extends Table {
   TextColumn get senderUsername => text().nullable()();
   TextColumn get senderAvatarUrl => text().nullable()();
   TextColumn get readBy => text().nullable()();
+  TextColumn get replyToJson => text().nullable()();
 
   @override
   Set<Column<Object>>? get primaryKey => <Column<Object>>{id};

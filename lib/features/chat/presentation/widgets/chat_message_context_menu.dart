@@ -61,7 +61,7 @@ class ChatMessageContextMenu extends StatelessWidget {
                               ChatContextMenuActionButton(
                                 icon: Icons.reply_rounded,
                                 label: 'Répondre',
-                                onTap: () {},
+                                onTap: () => chatSignals.setReplyTo(selectedMessage),
                               ),
                               ChatContextMenuActionButton(
                                 icon: Icons.push_pin_outlined,

@@ -5,6 +5,7 @@ import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_media_attachment_bubble.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_message_content_text.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_reactions_row.dart';
+import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_reply_preview_bubble.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
 import 'package:rose_gold_app_messenger/features/moderation/presentation/signals/moderation_signals.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/widgets/monogram_user.dart';
@@ -75,6 +76,13 @@ class ChatMessageBubble extends StatelessWidget {
                       crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
+                        if (message.hasReply)
+                          ChatReplyPreviewBubble(
+                            reply: message.replyTo!,
+                            isMe: isMe,
+                            currentUserId: message.currentUserId,
+                            messageSenderId: message.senderId,
+                          ),
                         AnimatedContainer(
                           duration: const Duration(milliseconds: 180),
                           curve: Curves.easeOut,

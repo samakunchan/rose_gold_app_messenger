@@ -11,6 +11,7 @@ import 'package:rose_gold_app_messenger/features/chat/data/models/message_model.
 import 'package:rose_gold_app_messenger/features/chat/data/models/user_public_key_model.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/encrypted_media_attachment.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_entity.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reply_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/repositories/chat_repository.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/params.dart';
 import 'package:rose_gold_app_messenger/features/core/errors/failures.dart';
@@ -244,10 +245,13 @@ class ChatRepositoryImpl extends ChatRepository {
           fileSize: params.mediaBytes!.length,
           mimeType: params.mediaMimeType ?? 'application/octet-stream',
         );
+      }
 
+      if (attachment != null || params.replyTo != null) {
         payloadToEncrypt = jsonEncode(<String, dynamic>{
           'text': params.plainText,
-          'attachment': attachment.toJson(),
+          if (attachment != null) 'attachment': attachment.toJson(),
+          if (params.replyTo != null) 'reply_to': params.replyTo!.toJson(),
         });
       }
 
@@ -285,6 +289,7 @@ class ChatRepositoryImpl extends ChatRepository {
         mediaUrl: created.mediaUrl,
         attachment: attachment,
         readBy: created.readBy,
+        replyTo: params.replyTo,
       );
 
       unawaited(localDataSource.saveMessage(entity));
@@ -534,6 +539,8 @@ class ChatRepositoryImpl extends ChatRepository {
                 mediaUrl: cachedEntity.mediaUrl,
                 attachment: cachedEntity.attachment,
                 readBy: model.readBy,
+                reactions: cachedEntity.reactions,
+                replyTo: cachedEntity.replyTo,
               );
               newlyDecrypted.add(updated);
             }
@@ -596,15 +603,26 @@ class ChatRepositoryImpl extends ChatRepository {
 
         String finalText = decryptedPayload;
         EncryptedMediaAttachment? attachment;
+        MessageReplyEntity? replyTo;
 
         try {
           final dynamic decoded = jsonDecode(decryptedPayload);
-          if (decoded is Map<String, dynamic> && decoded.containsKey('attachment')) {
-            final dynamic textVal = decoded['text'];
-            finalText = textVal is String ? textVal : '';
-            final dynamic rawAttachment = decoded['attachment'];
-            if (rawAttachment is Map<String, dynamic>) {
-              attachment = EncryptedMediaAttachment.fromJson(rawAttachment);
+          if (decoded is Map<String, dynamic>) {
+            if (decoded.containsKey('text')) {
+              final dynamic textVal = decoded['text'];
+              finalText = textVal is String ? textVal : '';
+            }
+            if (decoded.containsKey('attachment')) {
+              final dynamic rawAttachment = decoded['attachment'];
+              if (rawAttachment is Map<String, dynamic>) {
+                attachment = EncryptedMediaAttachment.fromJson(rawAttachment);
+              }
+            }
+            if (decoded.containsKey('reply_to')) {
+              final dynamic rawReply = decoded['reply_to'];
+              if (rawReply is Map<String, dynamic>) {
+                replyTo = MessageReplyEntity.fromJson(rawReply);
+              }
             }
           }
         } on Exception {
@@ -623,6 +641,7 @@ class ChatRepositoryImpl extends ChatRepository {
           mediaUrl: model.mediaUrl,
           attachment: attachment,
           readBy: model.readBy,
+          replyTo: replyTo,
         );
 
         newlyDecrypted.add(entity);
