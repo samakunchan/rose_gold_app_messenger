@@ -9,6 +9,8 @@ import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_chat_m
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_passphrase_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_room_reactions_stream_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/initialize_e2ee_keys_use_case.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/mark_messages_as_read_by_peer_use_case.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/mark_room_messages_as_read_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/regenerate_passphrase_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/rotate_room_key_for_new_member_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/search_messages_use_case.dart';
@@ -75,6 +77,12 @@ void initChatDI() {
     ..registerLazySingleton<GetRoomReactionsStreamUseCase>(
       () => GetRoomReactionsStreamUseCase(kGetIt<ChatRepository>()),
     )
+    ..registerLazySingleton<MarkRoomMessagesAsReadUseCase>(
+      () => MarkRoomMessagesAsReadUseCase(kGetIt<ChatRepository>()),
+    )
+    ..registerLazySingleton<MarkMessagesAsReadByPeerUseCase>(
+      () => MarkMessagesAsReadByPeerUseCase(kGetIt<ChatRepository>()),
+    )
     /// Signals
     ..registerLazySingleton<ChatSignals>(
       () => ChatSignals(
@@ -88,6 +96,8 @@ void initChatDI() {
         downloadAndDecryptMediaUseCase: kGetIt<DownloadAndDecryptMediaUseCase>(),
         toggleMessageReactionUseCase: kGetIt<ToggleMessageReactionUseCase>(),
         getRoomReactionsStreamUseCase: kGetIt<GetRoomReactionsStreamUseCase>(),
+        markRoomMessagesAsReadUseCase: kGetIt<MarkRoomMessagesAsReadUseCase>(),
+        markMessagesAsReadByPeerUseCase: kGetIt<MarkMessagesAsReadByPeerUseCase>(),
         supabaseClient: kGetIt<SupabaseClient>(),
       ),
     );

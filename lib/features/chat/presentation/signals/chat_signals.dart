@@ -10,6 +10,8 @@ import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_chat_m
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_passphrase_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_room_reactions_stream_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/initialize_e2ee_keys_use_case.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/mark_messages_as_read_by_peer_use_case.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/mark_room_messages_as_read_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/params.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/regenerate_passphrase_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/search_messages_use_case.dart';
@@ -33,6 +35,8 @@ class ChatSignals {
     required this.downloadAndDecryptMediaUseCase,
     required this.toggleMessageReactionUseCase,
     required this.getRoomReactionsStreamUseCase,
+    required this.markRoomMessagesAsReadUseCase,
+    required this.markMessagesAsReadByPeerUseCase,
     required this.supabaseClient,
   });
 
@@ -46,6 +50,8 @@ class ChatSignals {
   final DownloadAndDecryptMediaUseCase downloadAndDecryptMediaUseCase;
   final ToggleMessageReactionUseCase toggleMessageReactionUseCase;
   final GetRoomReactionsStreamUseCase getRoomReactionsStreamUseCase;
+  final MarkRoomMessagesAsReadUseCase markRoomMessagesAsReadUseCase;
+  final MarkMessagesAsReadByPeerUseCase markMessagesAsReadByPeerUseCase;
   final SupabaseClient supabaseClient;
 
   static const Duration _typingMaxDuration = Duration(minutes: 1);
@@ -322,6 +328,7 @@ class ChatSignals {
     currentRoomId.value = roomId;
     isLoading.value = true;
     _markRoomAsReadLocally(roomId);
+    unawaited(markRoomMessagesAsReadUseCase(roomId: roomId));
 
     final String currentUserId = supabaseClient.auth.currentUser?.id ?? '';
     unawaited(_subscribeToTypingChannel(roomId: roomId));
@@ -345,6 +352,21 @@ class ChatSignals {
             ifRight: (List<MessageEntity> entities) {
               _rawEntities = entities;
               _markRoomAsReadLocally(roomId, entities.map((MessageEntity e) => e.id));
+
+              final bool hasUnreadFromPeers =
+                  entities.any((MessageEntity e) => e.senderId != currentUserId && !e.readBy.contains(currentUserId));
+              if (hasUnreadFromPeers) {
+                unawaited(markRoomMessagesAsReadUseCase(roomId: roomId));
+                if (_typingChannel != null) {
+                  unawaited(
+                    _typingChannel!.sendBroadcastMessage(
+                      event: 'read_receipt',
+                      payload: <String, dynamic>{'user_id': currentUserId, 'room_id': roomId},
+                    ),
+                  );
+                }
+              }
+
               _rebuildMessagesWithReactions(currentUserId: currentUserId);
               isLoading.value = false;
             },
@@ -353,8 +375,8 @@ class ChatSignals {
   }
 
   void _rebuildMessagesWithReactions({required String currentUserId}) {
-    // Regroupe les réactions par message_id puis par emoji
-    final Map<String, Map<String, List<String>>> reactionsByMessage = <String, Map<String, List<String>>>{};
+    // Regroupe les réactions par message_id puis par emoji (Set pour garantir l'unicité par utilisateur)
+    final Map<String, Map<String, Set<String>>> reactionsByMessage = <String, Map<String, Set<String>>>{};
     for (final Map<String, dynamic> row in _rawReactionRows) {
       final String? msgId = row['message_id'] as String?;
       final String? emoji = row['emoji'] as String?;
@@ -362,22 +384,22 @@ class ChatSignals {
       if (msgId == null || emoji == null || uId == null) {
         continue;
       }
-      reactionsByMessage.putIfAbsent(msgId, () => <String, List<String>>{});
-      reactionsByMessage[msgId]!.putIfAbsent(emoji, () => <String>[]);
+      reactionsByMessage.putIfAbsent(msgId, () => <String, Set<String>>{});
+      reactionsByMessage[msgId]!.putIfAbsent(emoji, () => <String>{});
       reactionsByMessage[msgId]![emoji]!.add(uId);
     }
 
     messages.value = _rawEntities.map((MessageEntity e) {
-      final Map<String, List<String>>? msgReactions = reactionsByMessage[e.id];
+      final Map<String, Set<String>>? msgReactions = reactionsByMessage[e.id];
       final List<MessageReactionGroupEntity> groups = <MessageReactionGroupEntity>[];
 
       if (msgReactions != null) {
-        msgReactions.forEach((String emoji, List<String> userIds) {
+        msgReactions.forEach((String emoji, Set<String> userIds) {
           groups.add(
             MessageReactionGroupEntity(
               emoji: emoji,
               count: userIds.length,
-              userIds: userIds,
+              userIds: userIds.toList(),
               hasReacted: userIds.contains(currentUserId),
             ),
           );
@@ -410,9 +432,33 @@ class ChatSignals {
     final RealtimeChannel channel = supabaseClient.channel('room_typing:$roomId');
     _typingChannel = channel;
 
-    channel.onPresenceSync((_) {
-      _syncTypingUsers();
-    }).subscribe();
+    channel
+        .onPresenceSync((_) {
+          _syncTypingUsers();
+        })
+        .onBroadcast(
+          event: 'read_receipt',
+          callback: (Map<String, dynamic> payload) {
+            final String? readerUserId = payload['user_id'] as String?;
+            final String currentUserId = supabaseClient.auth.currentUser?.id ?? '';
+            if (readerUserId != null && readerUserId.isNotEmpty && readerUserId != currentUserId) {
+              unawaited(markMessagesAsReadByPeerUseCase(roomId: roomId, peerUserId: readerUserId));
+            }
+          },
+        )
+        .subscribe((RealtimeSubscribeStatus status, Object? error) {
+          if (status == RealtimeSubscribeStatus.subscribed) {
+            final String currentUserId = supabaseClient.auth.currentUser?.id ?? '';
+            if (currentUserId.isNotEmpty) {
+              unawaited(
+                channel.sendBroadcastMessage(
+                  event: 'read_receipt',
+                  payload: <String, dynamic>{'user_id': currentUserId, 'room_id': roomId},
+                ),
+              );
+            }
+          }
+        });
   }
 
   void _syncTypingUsers() {

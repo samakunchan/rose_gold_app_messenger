@@ -13,6 +13,11 @@ abstract class ChatLocalDataSource {
   Future<List<MessageEntity>> searchMessages({required String query, String? roomId});
   Future<void> deleteMessage({required String messageId});
   Future<void> clearRoom({required String roomId});
+  Future<void> markMessagesAsReadByPeer({
+    required String roomId,
+    required String peerUserId,
+    DateTime? readBefore,
+  });
 
   // Reactions locales
   Future<void> saveReaction({
@@ -25,7 +30,7 @@ abstract class ChatLocalDataSource {
   Future<void> deleteReaction({
     required String messageId,
     required String userId,
-    required String emoji,
+    String? emoji,
   });
   Future<void> saveReactions(List<Map<String, dynamic>> reactionRows);
   Future<List<Map<String, dynamic>>> getRoomReactions({required String roomId});
@@ -149,6 +154,45 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
   }
 
   @override
+  Future<void> markMessagesAsReadByPeer({
+    required String roomId,
+    required String peerUserId,
+    DateTime? readBefore,
+  }) async {
+    final SimpleSelectStatement<$LocalMessagesTable, LocalMessage> query = database.select(database.localMessages)
+      ..where(($LocalMessagesTable tbl) => tbl.roomId.equals(roomId) & tbl.senderId.isNotValue(peerUserId));
+
+    final List<LocalMessage> rows = await query.get();
+
+    for (final LocalMessage row in rows) {
+      if (readBefore != null) {
+        final DateTime? msgDate = DateTime.tryParse(row.createdAt);
+        if (msgDate != null && msgDate.isAfter(readBefore)) {
+          continue;
+        }
+      }
+
+      List<String> readBy = const <String>[];
+      if (row.readBy != null && row.readBy!.isNotEmpty) {
+        try {
+          final dynamic decoded = jsonDecode(row.readBy!);
+          if (decoded is List) {
+            readBy = decoded.map((Object? e) => e.toString()).toList();
+          }
+        } on Exception {
+          readBy = const <String>[];
+        }
+      }
+
+      if (!readBy.contains(peerUserId)) {
+        final List<String> updated = <String>[...readBy, peerUserId];
+        await (database.update(database.localMessages)..where(($LocalMessagesTable tbl) => tbl.id.equals(row.id)))
+            .write(LocalMessagesCompanion(readBy: Value<String?>(jsonEncode(updated))));
+      }
+    }
+  }
+
+  @override
   Future<void> saveReaction({
     required String roomId,
     required String messageId,
@@ -177,10 +221,16 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
   Future<void> deleteReaction({
     required String messageId,
     required String userId,
-    required String emoji,
+    String? emoji,
   }) async {
-    final String id = '${messageId}_${userId}_$emoji';
-    await (database.delete(database.localReactions)..where(($LocalReactionsTable tbl) => tbl.id.equals(id))).go();
+    if (emoji != null) {
+      final String id = '${messageId}_${userId}_$emoji';
+      await (database.delete(database.localReactions)..where(($LocalReactionsTable tbl) => tbl.id.equals(id))).go();
+    } else {
+      await (database.delete(database.localReactions)
+            ..where(($LocalReactionsTable tbl) => tbl.messageId.equals(messageId) & tbl.userId.equals(userId)))
+          .go();
+    }
   }
 
   @override
@@ -194,7 +244,7 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
           final String emoji = row['emoji'] as String;
           final String roomId = (row['room_id'] as String?) ?? '';
           final String createdAt = (row['created_at'] as String?) ?? DateTime.now().toUtc().toIso8601String();
-          final String id = (row['id'] as String?) ?? '${messageId}_${userId}_$emoji';
+          final String id = '${messageId}_${userId}_$emoji';
 
           return LocalReactionsCompanion.insert(
             id: id,

@@ -23,4 +23,6 @@ abstract class ChatRepository {
   });
   Future<Either<Failure, void>> toggleReaction({required ToggleMessageReactionParams params});
   Stream<List<Map<String, dynamic>>> getRoomReactionsStream({required String roomId});
+  Future<void> markRoomMessagesAsRead({required String roomId});
+  Future<void> markMessagesAsReadByPeer({required String roomId, required String peerUserId, DateTime? readBefore});
 }

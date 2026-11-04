@@ -361,6 +361,9 @@ class ChatRepositoryImpl extends ChatRepository {
             }
           },
         );
+
+        // 3. Synchroniser les accusés de lecture passés des pairs
+        unawaited(_syncPeersReadReceipts(roomId: params.roomId));
       },
       onCancel: () async {
         await localSub?.cancel();
@@ -835,16 +838,20 @@ class ChatRepositoryImpl extends ChatRepository {
         final List<Map<String, dynamic>> existing = await localDataSource.getRoomReactions(roomId: params.roomId);
         final bool alreadyReacted = existing.any(
           (Map<String, dynamic> r) =>
-              r['message_id'] == params.messageId && r['user_id'] == userId && r['emoji'] == params.emoji,
+              r['message_id'] == params.messageId &&
+              r['user_id'] == userId &&
+              r['emoji'] == params.emoji,
         );
 
         if (alreadyReacted) {
+          // Même émoji retapé -> suppression
           await localDataSource.deleteReaction(
             messageId: params.messageId,
             userId: userId,
             emoji: params.emoji,
           );
         } else {
+          // Nouvel émoji -> ajout
           await localDataSource.saveReaction(
             roomId: params.roomId,
             messageId: params.messageId,
@@ -890,13 +897,13 @@ class ChatRepositoryImpl extends ChatRepository {
           (List<Map<String, dynamic>> remoteRows) async {
             try {
               final List<Map<String, dynamic>> currentLocal = await localDataSource.getRoomReactions(roomId: roomId);
-              final Set<String> remoteIds = remoteRows
-                  .map((Map<String, dynamic> r) => r['id']?.toString() ?? '${r['message_id']}_${r['user_id']}_${r['emoji']}')
+              final Set<String> remoteKeys = remoteRows
+                  .map((Map<String, dynamic> r) => '${r['message_id']}_${r['user_id']}_${r['emoji']}')
                   .toSet();
 
               for (final Map<String, dynamic> localItem in currentLocal) {
-                final String localId = localItem['id']?.toString() ?? '${localItem['message_id']}_${localItem['user_id']}_${localItem['emoji']}';
-                if (!remoteIds.contains(localId)) {
+                final String localKey = '${localItem['message_id']}_${localItem['user_id']}_${localItem['emoji']}';
+                if (!remoteKeys.contains(localKey)) {
                   await localDataSource.deleteReaction(
                     messageId: localItem['message_id'] as String,
                     userId: localItem['user_id'] as String,
@@ -928,5 +935,41 @@ class ChatRepositoryImpl extends ChatRepository {
     );
 
     return controller.stream;
+  }
+
+  Future<void> _syncPeersReadReceipts({required String roomId}) async {
+    try {
+      final List<({String userId, DateTime lastReadAt})> peersLastRead =
+          await remoteDataSource.getRoomMembersLastRead(roomId: roomId);
+      for (final ({String userId, DateTime lastReadAt}) peer in peersLastRead) {
+        await localDataSource.markMessagesAsReadByPeer(
+          roomId: roomId,
+          peerUserId: peer.userId,
+          readBefore: peer.lastReadAt,
+        );
+      }
+    } on Exception catch (e) {
+      if (kDebugMode) {
+        print('Erreur _syncPeersReadReceipts: $e');
+      }
+    }
+  }
+
+  @override
+  Future<void> markRoomMessagesAsRead({required String roomId}) async {
+    await remoteDataSource.markRoomMessagesAsRead(roomId: roomId);
+  }
+
+  @override
+  Future<void> markMessagesAsReadByPeer({
+    required String roomId,
+    required String peerUserId,
+    DateTime? readBefore,
+  }) async {
+    await localDataSource.markMessagesAsReadByPeer(
+      roomId: roomId,
+      peerUserId: peerUserId,
+      readBefore: readBefore,
+    );
   }
 }

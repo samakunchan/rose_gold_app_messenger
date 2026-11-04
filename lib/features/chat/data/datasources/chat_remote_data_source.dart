@@ -26,6 +26,7 @@ abstract class ChatRemoteDataSource {
     required List<String> userIds,
   });
   Future<void> markRoomMessagesAsRead({required String roomId});
+  Future<List<({String userId, DateTime lastReadAt})>> getRoomMembersLastRead({required String roomId});
   Future<MessageModel> sendMessage({
     required String roomId,
     required String ciphertext,
@@ -260,6 +261,37 @@ class ChatRemoteDataSourceImpl extends ChatRemoteDataSource {
   }
 
   @override
+  Future<List<({String userId, DateTime lastReadAt})>> getRoomMembersLastRead({required String roomId}) async {
+    final String currentUserId = client.auth.currentUser?.id ?? '';
+    try {
+      final List<Map<String, dynamic>> rows = await client
+          .from('room_members')
+          .select('user_id, last_read_at')
+          .eq('room_id', roomId)
+          .neq('user_id', currentUserId)
+          .not('last_read_at', 'is', null);
+
+      final List<({String userId, DateTime lastReadAt})> result = <({String userId, DateTime lastReadAt})>[];
+      for (final Map<String, dynamic> row in rows) {
+        final String? uId = row['user_id'] as String?;
+        final String? rawDate = row['last_read_at'] as String?;
+        if (uId != null && rawDate != null) {
+          final DateTime? date = DateTime.tryParse(rawDate)?.toUtc();
+          if (date != null) {
+            result.add((userId: uId, lastReadAt: date));
+          }
+        }
+      }
+      return result;
+    } on Exception catch (e) {
+      if (kDebugMode) {
+        print('Erreur getRoomMembersLastRead: $e');
+      }
+      return <({String userId, DateTime lastReadAt})>[];
+    }
+  }
+
+  @override
   Future<MessageModel> sendMessage({
     required String roomId,
     required String ciphertext,
@@ -342,7 +374,8 @@ class ChatRemoteDataSourceImpl extends ChatRemoteDataSource {
         .maybeSingle();
 
     if (existing != null) {
-      await client.from('message_reactions').delete().eq('message_id', messageId).eq('user_id', currentUserId).eq('emoji', emoji);
+      final String existingId = existing['id'] as String;
+      await client.from('message_reactions').delete().eq('id', existingId);
     } else {
       await client.from('message_reactions').insert(<String, dynamic>{
         'room_id': roomId,
