@@ -25,4 +25,10 @@ abstract class ChatRepository {
   Stream<List<Map<String, dynamic>>> getRoomReactionsStream({required String roomId});
   Future<void> markRoomMessagesAsRead({required String roomId});
   Future<void> markMessagesAsReadByPeer({required String roomId, required String peerUserId, DateTime? readBefore});
+  Future<Either<Failure, void>> deleteMessageMedia({
+    required String roomId,
+    required String messageId,
+    required String storagePath,
+  });
+  Future<void> markLocalMediaAsDeleted({required String messageId});
 }

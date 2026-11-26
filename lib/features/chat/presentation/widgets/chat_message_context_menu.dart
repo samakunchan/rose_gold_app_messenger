@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/signals/chat_signals.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/view_models/message_view_model.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_context_menu_action_button.dart';
+import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_delete_media_dialog.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_quick_reaction_bar.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
 import 'package:rose_gold_app_messenger/features/moderation/presentation/widgets/report_message_bottom_sheet.dart';
@@ -68,6 +69,16 @@ class ChatMessageContextMenu extends StatelessWidget {
                                 label: 'Épingler',
                                 onTap: () {},
                               ),
+                              if (selectedMessage.isMe && selectedMessage.hasMedia && !selectedMessage.isMediaDeleted)
+                                ChatContextMenuActionButton(
+                                  icon: Icons.delete_outline_rounded,
+                                  label: 'Supprimer le média',
+                                  isDestructive: true,
+                                  onTap: () async {
+                                    chatSignals.clearSelectedMessage();
+                                    await ChatDeleteMediaDialog.show(context, message: selectedMessage);
+                                  },
+                                ),
                               if (!selectedMessage.isMe)
                                 ChatContextMenuActionButton(
                                   icon: Icons.flag_outlined,

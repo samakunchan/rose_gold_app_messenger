@@ -6,11 +6,13 @@ import 'package:rose_gold_app_messenger/features/chat/domain/entities/encrypted_
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reaction_group_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reply_entity.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/delete_message_media_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/download_and_decrypt_media_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_chat_messages_stream_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_passphrase_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_room_reactions_stream_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/initialize_e2ee_keys_use_case.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/mark_local_media_as_deleted_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/mark_messages_as_read_by_peer_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/mark_room_messages_as_read_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/params.dart';
@@ -38,6 +40,8 @@ class ChatSignals {
     required this.getRoomReactionsStreamUseCase,
     required this.markRoomMessagesAsReadUseCase,
     required this.markMessagesAsReadByPeerUseCase,
+    required this.deleteMessageMediaUseCase,
+    required this.markLocalMediaAsDeletedUseCase,
     required this.supabaseClient,
   });
 
@@ -53,6 +57,8 @@ class ChatSignals {
   final GetRoomReactionsStreamUseCase getRoomReactionsStreamUseCase;
   final MarkRoomMessagesAsReadUseCase markRoomMessagesAsReadUseCase;
   final MarkMessagesAsReadByPeerUseCase markMessagesAsReadByPeerUseCase;
+  final DeleteMessageMediaUseCase deleteMessageMediaUseCase;
+  final MarkLocalMediaAsDeletedUseCase markLocalMediaAsDeletedUseCase;
   final SupabaseClient supabaseClient;
 
   static const Duration _typingMaxDuration = Duration(minutes: 1);
@@ -463,6 +469,19 @@ class ChatSignals {
             }
           },
         )
+        .onBroadcast(
+          event: 'media_deleted',
+          callback: (Map<String, dynamic> payload) {
+            final String? messageId = payload['message_id'] as String?;
+            final String? storagePath = payload['storage_path'] as String?;
+            if (messageId != null && messageId.isNotEmpty) {
+              if (storagePath != null && storagePath.isNotEmpty) {
+                _decryptedMediaCache.remove(storagePath);
+              }
+              unawaited(markLocalMediaAsDeletedUseCase(messageId: messageId));
+            }
+          },
+        )
         .subscribe((RealtimeSubscribeStatus status, Object? error) {
           if (status == RealtimeSubscribeStatus.subscribed) {
             final String currentUserId = supabaseClient.auth.currentUser?.id ?? '';
@@ -688,6 +707,9 @@ class ChatSignals {
   }
 
   Future<Uint8List?> getOrDownloadMedia(EncryptedMediaAttachment attachment) async {
+    if (attachment.isDeleted) {
+      return null;
+    }
     if (_decryptedMediaCache.containsKey(attachment.storagePath)) {
       return _decryptedMediaCache[attachment.storagePath];
     }
@@ -706,6 +728,34 @@ class ChatSignals {
       },
     );
     return decrypted;
+  }
+
+  Future<bool> deleteMessageMedia(MessageViewModel message) async {
+    final EncryptedMediaAttachment? attachment = message.attachment;
+    if (attachment == null || !message.isMe) {
+      return false;
+    }
+
+    _decryptedMediaCache.remove(attachment.storagePath);
+
+    unawaited(
+      _typingChannel?.sendBroadcastMessage(
+        event: 'media_deleted',
+        payload: <String, dynamic>{
+          'message_id': message.id,
+          'storage_path': attachment.storagePath,
+          'room_id': message.roomId,
+        },
+      ),
+    );
+
+    final Either<Failure, void> result = await deleteMessageMediaUseCase(
+      roomId: message.roomId,
+      messageId: message.id,
+      storagePath: attachment.storagePath,
+    );
+
+    return result.isRight;
   }
 
   Future<void> search({required String query, String? roomId}) async {

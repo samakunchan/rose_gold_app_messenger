@@ -4,11 +4,13 @@ import 'package:rose_gold_app_messenger/features/chat/data/datasources/chat_loca
 import 'package:rose_gold_app_messenger/features/chat/data/datasources/chat_remote_data_source.dart';
 import 'package:rose_gold_app_messenger/features/chat/data/repositories/chat_repository_impl.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/repositories/chat_repository.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/delete_message_media_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/download_and_decrypt_media_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_chat_messages_stream_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_passphrase_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_room_reactions_stream_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/initialize_e2ee_keys_use_case.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/mark_local_media_as_deleted_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/mark_messages_as_read_by_peer_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/mark_room_messages_as_read_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/regenerate_passphrase_use_case.dart';
@@ -83,6 +85,12 @@ void initChatDI() {
     ..registerLazySingleton<MarkMessagesAsReadByPeerUseCase>(
       () => MarkMessagesAsReadByPeerUseCase(kGetIt<ChatRepository>()),
     )
+    ..registerLazySingleton<DeleteMessageMediaUseCase>(
+      () => DeleteMessageMediaUseCase(repository: kGetIt<ChatRepository>()),
+    )
+    ..registerLazySingleton<MarkLocalMediaAsDeletedUseCase>(
+      () => MarkLocalMediaAsDeletedUseCase(repository: kGetIt<ChatRepository>()),
+    )
     /// Signals
     ..registerLazySingleton<ChatSignals>(
       () => ChatSignals(
@@ -98,6 +106,8 @@ void initChatDI() {
         getRoomReactionsStreamUseCase: kGetIt<GetRoomReactionsStreamUseCase>(),
         markRoomMessagesAsReadUseCase: kGetIt<MarkRoomMessagesAsReadUseCase>(),
         markMessagesAsReadByPeerUseCase: kGetIt<MarkMessagesAsReadByPeerUseCase>(),
+        deleteMessageMediaUseCase: kGetIt<DeleteMessageMediaUseCase>(),
+        markLocalMediaAsDeletedUseCase: kGetIt<MarkLocalMediaAsDeletedUseCase>(),
         supabaseClient: kGetIt<SupabaseClient>(),
       ),
     );
