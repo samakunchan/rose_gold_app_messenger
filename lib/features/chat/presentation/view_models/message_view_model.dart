@@ -6,6 +6,7 @@ import 'package:rose_gold_app_messenger/features/chat/domain/entities/encrypted_
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reaction_group_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reply_entity.dart';
+import 'package:rose_gold_app_messenger/l10n/app/app_localizations.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 class MessageViewModel {
@@ -97,9 +98,76 @@ class MessageViewModel {
     return null;
   }
 
+  static bool _timeagoInitialized = false;
+
+  static void _ensureTimeagoLocales() {
+    if (_timeagoInitialized) {
+      return;
+    }
+    timeago.setLocaleMessages('fr', timeago.FrMessages());
+    timeago.setLocaleMessages('fr_short', timeago.FrShortMessages());
+    _timeagoInitialized = true;
+  }
+
+  static String _capitalizeFirst(String text) {
+    if (text.isEmpty) {
+      return text;
+    }
+    return '${text[0].toUpperCase()}${text.substring(1)}';
+  }
+
   bool get hasReply => replyTo != null;
-  String get createdAt => timeago.format(DateTime.parse(entity.createdAt), locale: _locale);
-  String get hourTime => DateFormat('HH:mm', _locale).format(DateTime.parse(entity.createdAt).toLocal());
+  DateTime get localCreatedAt => DateTime.parse(entity.createdAt).toLocal();
+  String get createdAt {
+    _ensureTimeagoLocales();
+    return timeago.format(DateTime.parse(entity.createdAt), locale: _locale);
+  }
+
+  String get hourTime => DateFormat('HH:mm', _locale).format(localCreatedAt);
+  String get fullDateTime => DateFormat('dd/MM/yyyy HH:mm').format(localCreatedAt);
+
+  String get calendarDayKey {
+    final DateTime d = localCreatedAt;
+    final String month = d.month.toString().padLeft(2, '0');
+    final String day = d.day.toString().padLeft(2, '0');
+    return '${d.year}-$month-$day';
+  }
+
+  String formatDateHeader({String? localeCode, DateTime? referenceNow}) {
+    _ensureTimeagoLocales();
+
+    final String effectiveLocale = (localeCode != null && localeCode.isNotEmpty) ? localeCode : _locale;
+    final String supportedL10nCode = AppLocalizations.supportedLocales.any(
+          (Locale l) => l.languageCode == effectiveLocale,
+        )
+        ? effectiveLocale
+        : 'fr';
+    final AppLocalizations l10n = lookupAppLocalizations(Locale(supportedL10nCode));
+
+    final DateTime msgLocal = localCreatedAt;
+    final DateTime nowLocal = (referenceNow ?? DateTime.now()).toLocal();
+
+    final DateTime todayUtc = DateTime.utc(nowLocal.year, nowLocal.month, nowLocal.day);
+    final DateTime msgDayUtc = DateTime.utc(msgLocal.year, msgLocal.month, msgLocal.day);
+    final int diffDays = todayUtc.difference(msgDayUtc).inDays;
+
+    if (diffDays == 0) {
+      return l10n.chatDateToday;
+    }
+    if (diffDays == 1) {
+      return l10n.chatDateYesterday;
+    }
+    if (diffDays >= 2 && diffDays <= 7) {
+      final String timeagoLocale = effectiveLocale == 'fr' ? 'fr_short' : effectiveLocale;
+      final String relative = timeago.format(
+        msgDayUtc,
+        clock: todayUtc,
+        locale: timeagoLocale,
+      );
+      return _capitalizeFirst(relative);
+    }
+    return DateFormat('d MMMM yyyy', effectiveLocale).format(msgLocal);
+  }
 
   String get replyPreviewText {
     if (content.isNotEmpty) {

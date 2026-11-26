@@ -3,12 +3,7 @@ import 'dart:convert';
 import 'package:equatable/equatable.dart';
 
 class MessageReplyEntity extends Equatable {
-  const new({
-    required this.messageId,
-    required this.senderName,
-    required this.text,
-    this.senderId,
-  });
+  const new({required this.messageId, required this.senderName, required this.text, this.senderId});
 
   factory fromJson(Map<String, dynamic> json) {
     String text = (json['text'] as String?) ?? '';

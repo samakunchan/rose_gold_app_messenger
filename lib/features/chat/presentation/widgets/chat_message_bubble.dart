@@ -103,7 +103,7 @@ class ChatMessageBubble extends StatelessWidget {
                                     style: theme.textTheme.labelMedium?.copyWith(color: usernameColor, fontWeight: .bold),
                                   ),
                                   Text(
-                                    '- ${message.createdAt}',
+                                    message.fullDateTime,
                                     style: theme.textTheme.labelSmall?.copyWith(color: textColor.withValues(alpha: 0.7)),
                                   ),
                                   if (isSenderBlocked && isRevealed) ...<Widget>[
@@ -159,22 +159,12 @@ class ChatMessageBubble extends StatelessWidget {
                                     ),
                                   ),
                                 ),
-                              Row(
-                                mainAxisSize: .min,
-                                spacing: AppSpacing.spaceXs.value,
-                                children: <Widget>[
-                                  Text(
-                                    message.hourTime,
-                                    style: theme.textTheme.labelSmall?.copyWith(color: textColor.withValues(alpha: 0.7)),
-                                  ),
-                                  if (isMe)
-                                    Icon(
-                                      message.isRead ? Icons.done_all : Icons.done,
-                                      size: 14,
-                                      color: textColor.withValues(alpha: message.isRead ? 1.0 : 0.7),
-                                    ),
-                                ],
-                              ),
+                              if (isMe)
+                                Icon(
+                                  message.isRead ? Icons.done_all : Icons.done,
+                                  size: 14,
+                                  color: textColor.withValues(alpha: message.isRead ? 1.0 : 0.7),
+                                ),
                             ],
                           ),
                         ),

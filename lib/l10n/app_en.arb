@@ -6,5 +6,13 @@
   "appTitle": "Rose Gold App Messenger",
   "@appTitle": {
     "description": "The app name."
+  },
+  "chatDateToday": "Today",
+  "@chatDateToday": {
+    "description": "Date separator label for messages sent today."
+  },
+  "chatDateYesterday": "Yesterday",
+  "@chatDateYesterday": {
+    "description": "Date separator label for messages sent yesterday."
   }
 }

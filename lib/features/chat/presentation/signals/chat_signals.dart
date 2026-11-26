@@ -706,10 +706,7 @@ class ChatSignals {
     return isSuccess;
   }
 
-  Future<Uint8List?> getOrDownloadMedia(
-    EncryptedMediaAttachment attachment, {
-    String? messageId,
-  }) async {
+  Future<Uint8List?> getOrDownloadMedia(EncryptedMediaAttachment attachment, {String? messageId}) async {
     if (attachment.isDeleted) {
       return null;
     }
