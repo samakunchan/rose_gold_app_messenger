@@ -14,9 +14,7 @@ class ChatMediaDeletedPlaceholder extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final ChatThemeExtension chatTheme = theme.extension<ChatThemeExtension>() ?? .light;
 
-    final Color textColor = isMe
-        ? chatTheme.outgoingTextColor.withValues(alpha: 0.85)
-        : theme.colorScheme.onSurfaceVariant;
+    final Color textColor = isMe ? chatTheme.outgoingTextColor.withValues(alpha: 0.85) : theme.colorScheme.onSurfaceVariant;
 
     return Container(
       width: 230,
@@ -25,9 +23,7 @@ class ChatMediaDeletedPlaceholder extends StatelessWidget {
         vertical: AppSpacing.spaceSm.value,
       ),
       decoration: BoxDecoration(
-        color: isMe
-            ? Colors.white.withValues(alpha: 0.15)
-            : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.65),
+        color: isMe ? Colors.white.withValues(alpha: 0.15) : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.65),
         borderRadius: .circular(AppRadius.card.value),
         border: Border.all(
           color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
