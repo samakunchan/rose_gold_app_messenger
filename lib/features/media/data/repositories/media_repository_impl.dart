@@ -116,4 +116,40 @@ class MediaRepositoryImpl extends MediaRepository {
       );
     }
   }
+
+  @override
+  Future<Either<Failure, void>> saveVideoToGallery({
+    required Uint8List bytes,
+    String? fileName,
+  }) async {
+    try {
+      await galleryDataSource.saveVideoToGallery(bytes: bytes, fileName: fileName);
+      return const Right<Failure, void>(null);
+    } on GalException catch (e, stack) {
+      if (kDebugMode) {
+        print('Erreur Gal saveVideoToGallery: $e\n$stack');
+      }
+      return switch (e.type) {
+        GalExceptionType.permissionDenied => const Left<Failure, void>(
+          ForbiddenFailure(message: 'Accès à la photothèque refusé. Vérifiez les réglages de confidentialité.'),
+        ),
+        GalExceptionType.notEnoughSpace => const Left<Failure, void>(
+          BadRequestFailure(message: 'Espace de stockage insuffisant sur votre appareil.'),
+        ),
+        GalExceptionType.notSupportedFormat => const Left<Failure, void>(
+          BadRequestFailure(message: 'Format vidéo non pris en charge par la photothèque.'),
+        ),
+        GalExceptionType.unexpected => const Left<Failure, void>(
+          BadRequestFailure(message: 'Impossible d’enregistrer la vidéo dans la photothèque.'),
+        ),
+      };
+    } on Exception catch (e, stack) {
+      if (kDebugMode) {
+        print('Erreur saveVideoToGallery: $e\n$stack');
+      }
+      return const Left<Failure, void>(
+        BadRequestFailure(message: 'Impossible d’enregistrer la vidéo dans la photothèque.'),
+      );
+    }
+  }
 }

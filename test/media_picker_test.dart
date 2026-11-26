@@ -15,6 +15,7 @@ import 'package:rose_gold_app_messenger/features/media/domain/repositories/media
 import 'package:rose_gold_app_messenger/features/media/domain/usecases/pick_image_use_case.dart';
 import 'package:rose_gold_app_messenger/features/media/domain/usecases/pick_video_use_case.dart';
 import 'package:rose_gold_app_messenger/features/media/domain/usecases/save_image_to_gallery_use_case.dart';
+import 'package:rose_gold_app_messenger/features/media/domain/usecases/save_video_to_gallery_use_case.dart';
 import 'package:rose_gold_app_messenger/features/media/domain/usecases/upload_public_avatar_use_case.dart';
 
 class FakeMediaPickerDataSource extends MediaPickerDataSource {
@@ -45,6 +46,19 @@ class FakeMediaGalleryDataSource extends MediaGalleryDataSource {
 
   @override
   Future<void> saveImageToGallery({required Uint8List bytes, String? fileName}) async {
+    if (throwExceptionType != null) {
+      throw GalException(
+        type: throwExceptionType!,
+        platformException: PlatformException(code: throwExceptionType!.code),
+        stackTrace: StackTrace.current,
+      );
+    }
+    savedBytes = bytes;
+    savedFileName = fileName;
+  }
+
+  @override
+  Future<void> saveVideoToGallery({required Uint8List bytes, String? fileName}) async {
     if (throwExceptionType != null) {
       throw GalException(
         type: throwExceptionType!,
@@ -94,6 +108,19 @@ class FakeMediaRepository implements MediaRepository {
 
   @override
   Future<Either<Failure, void>> saveImageToGallery({
+    required Uint8List bytes,
+    String? fileName,
+  }) async {
+    if (stubSaveGalleryFailure != null) {
+      return Left<Failure, void>(stubSaveGalleryFailure!);
+    }
+    lastSavedBytes = bytes;
+    lastSavedFileName = fileName;
+    return const Right<Failure, void>(null);
+  }
+
+  @override
+  Future<Either<Failure, void>> saveVideoToGallery({
     required Uint8List bytes,
     String? fileName,
   }) async {
@@ -176,6 +203,21 @@ void main() {
     expect(result.isRight, isTrue);
     expect(repo.lastSavedBytes, equals(imageBytes));
     expect(repo.lastSavedFileName, equals('vacances.jpg'));
+  });
+
+  test('SaveVideoToGalleryUseCase forwards video bytes and fileName on success', () async {
+    final FakeMediaRepository repo = FakeMediaRepository();
+    final SaveVideoToGalleryUseCase useCase = SaveVideoToGalleryUseCase(repository: repo);
+    final Uint8List videoBytes = Uint8List.fromList(<int>[0x00, 0x00, 0x00, 0x18]);
+
+    final Either<Failure, void> result = await useCase(
+      bytes: videoBytes,
+      fileName: 'clip.mp4',
+    );
+
+    expect(result.isRight, isTrue);
+    expect(repo.lastSavedBytes, equals(videoBytes));
+    expect(repo.lastSavedFileName, equals('clip.mp4'));
   });
 
   test('SaveImageToGalleryUseCase returns Failure when gallery permission is denied', () async {

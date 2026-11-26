@@ -17,4 +17,8 @@ abstract class MediaRepository {
     required Uint8List bytes,
     String? fileName,
   });
+  Future<Either<Failure, void>> saveVideoToGallery({
+    required Uint8List bytes,
+    String? fileName,
+  });
 }

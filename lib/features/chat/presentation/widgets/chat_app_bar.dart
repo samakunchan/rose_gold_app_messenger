@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:rose_gold_app_messenger/features/chat/presentation/screens/chat_room_media_gallery_screen.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_search_delegate.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/e2ee_passphrase_bottom_sheet.dart';
 
@@ -40,6 +41,20 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
         ],
       ),
       actions: <Widget>[
+        IconButton(
+          tooltip: 'Médias du salon',
+          icon: const Icon(Icons.photo_library_outlined),
+          onPressed: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => ChatRoomMediaGalleryScreen(
+                  roomId: roomId,
+                  roomName: roomName,
+                ),
+              ),
+            );
+          },
+        ),
         IconButton(
           tooltip: 'Rechercher dans ce salon',
           icon: const Icon(Icons.search_rounded),
