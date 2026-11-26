@@ -682,11 +682,20 @@ class ChatRepositoryImpl extends ChatRepository {
         nonceBase64: attachment.nonceBase64,
       );
       return Right<Failure, Uint8List>(decryptedBytes);
+    } on StorageException catch (e, stack) {
+      if (kDebugMode) {
+        print('Erreur Storage downloadAndDecryptMedia: $e\n$stack');
+      }
+      final String lowerMsg = e.message.toLowerCase();
+      if (e.statusCode == '404' || e.statusCode == '400' || lowerMsg.contains('not found')) {
+        return const Left<Failure, Uint8List>(NotFoundFailure(message: 'Média supprimé par son propriétaire'));
+      }
+      return const Left<Failure, Uint8List>(ServerFailure());
     } on Exception catch (e, stack) {
       if (kDebugMode) {
         print('Erreur downloadAndDecryptMedia: $e\n$stack');
       }
-      return const Left<Failure, Uint8List>(NotFoundFailure(message: 'Média supprimé par son propriétaire'));
+      return const Left<Failure, Uint8List>(ServerFailure());
     }
   }
 

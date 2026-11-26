@@ -6,6 +6,7 @@ import 'package:rose_gold_app_messenger/features/chat/presentation/view_models/m
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_delete_media_dialog.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_full_screen_image_viewer.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_media_deleted_placeholder.dart';
+import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_save_image_button.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
 import 'package:rose_gold_app_messenger/themes/themes_all_export.dart';
 
@@ -39,7 +40,7 @@ class ChatMediaAttachmentBubble extends StatelessWidget {
     final ChatSignals signals = kGetIt<ChatSignals>();
 
     return FutureBuilder<Uint8List?>(
-      future: signals.getOrDownloadMedia(attachment),
+      future: signals.getOrDownloadMedia(attachment, messageId: message.id),
       builder: (BuildContext context, AsyncSnapshot<Uint8List?> snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Container(
@@ -85,27 +86,40 @@ class ChatMediaAttachmentBubble extends StatelessWidget {
                   ),
                 ),
               ),
-              if (message.isMe)
-                Positioned(
-                  top: 6,
-                  right: 6,
-                  child: Material(
-                    color: Colors.black.withValues(alpha: 0.55),
-                    shape: const CircleBorder(),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: () => ChatDeleteMediaDialog.show(context, message: message),
-                      child: const Padding(
-                        padding: EdgeInsets.all(6),
-                        child: Icon(
-                          Icons.delete_outline_rounded,
-                          size: 18,
-                          color: Colors.white,
+              Positioned(
+                top: 6,
+                right: 6,
+                child: Row(
+                  mainAxisSize: .min,
+                  spacing: 6,
+                  children: <Widget>[
+                    ChatSaveImageButton(
+                      imageBytes: bytes,
+                      fileName: attachment.fileName,
+                    ),
+                    if (message.isMe)
+                      Tooltip(
+                        message: 'Supprimer le média',
+                        child: Material(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () => ChatDeleteMediaDialog.show(context, message: message),
+                            child: const Padding(
+                              padding: .all(6),
+                              child: Icon(
+                                Icons.delete_outline_rounded,
+                                size: 18,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-                  ),
+                  ],
                 ),
+              ),
             ],
           );
         }

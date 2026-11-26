@@ -1,0 +1,14 @@
+import 'package:dart_either/dart_either.dart';
+import 'package:flutter/foundation.dart';
+import 'package:rose_gold_app_messenger/features/core/errors/failures.dart';
+import 'package:rose_gold_app_messenger/features/media/domain/repositories/media_repository.dart';
+
+class SaveImageToGalleryUseCase {
+  const new({required this.repository});
+
+  final MediaRepository repository;
+
+  Future<Either<Failure, void>> call({required Uint8List bytes, String? fileName}) {
+    return repository.saveImageToGallery(bytes: bytes, fileName: fileName);
+  }
+}

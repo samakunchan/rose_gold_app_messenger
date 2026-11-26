@@ -42,17 +42,18 @@ class FakeMediaRepository implements MediaRepository {
     }
     return const Left<Failure, String>(ServerFailure());
   }
+
+  @override
+  Future<Either<Failure, void>> saveImageToGallery({required Uint8List bytes, String? fileName}) {
+    // TODO: implement saveImageToGallery
+    throw UnimplementedError();
+  }
 }
 
 void main() {
   test('PickedMedia entity computes properties correctly', () {
     final Uint8List fakeBytes = Uint8List.fromList(utf8.encode('image content'));
-    final PickedMedia media = PickedMedia(
-      bytes: fakeBytes,
-      fileName: 'avatar.png',
-      fileSize: fakeBytes.length,
-      mimeType: 'image/png',
-    );
+    final PickedMedia media = PickedMedia(bytes: fakeBytes, fileName: 'avatar.png', fileSize: fakeBytes.length, mimeType: 'image/png');
 
     expect(media.isImage, isTrue);
     expect(media.isVideo, isFalse);

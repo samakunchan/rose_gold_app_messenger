@@ -1,6 +1,8 @@
 import 'package:dart_either/dart_either.dart';
 import 'package:flutter/foundation.dart';
+import 'package:gal/gal.dart';
 import 'package:rose_gold_app_messenger/features/core/errors/failures.dart';
+import 'package:rose_gold_app_messenger/features/media/data/datasources/media_gallery_data_source.dart';
 import 'package:rose_gold_app_messenger/features/media/data/datasources/media_picker_data_source.dart';
 import 'package:rose_gold_app_messenger/features/media/data/datasources/media_storage_data_source.dart';
 import 'package:rose_gold_app_messenger/features/media/domain/entities/picked_media.dart';
@@ -10,10 +12,12 @@ class MediaRepositoryImpl extends MediaRepository {
   new({
     required this.pickerDataSource,
     required this.storageDataSource,
+    required this.galleryDataSource,
   });
 
   final MediaPickerDataSource pickerDataSource;
   final MediaStorageDataSource storageDataSource;
+  final MediaGalleryDataSource galleryDataSource;
 
   @override
   Future<Either<Failure, PickedMedia?>> pickImageFromCamera({int imageQuality = 85}) async {
@@ -74,6 +78,42 @@ class MediaRepositoryImpl extends MediaRepository {
         print('Erreur uploadPublicAvatar: $e\n$stack');
       }
       return const Left<Failure, String>(ServerFailure());
+    }
+  }
+
+  @override
+  Future<Either<Failure, void>> saveImageToGallery({
+    required Uint8List bytes,
+    String? fileName,
+  }) async {
+    try {
+      await galleryDataSource.saveImageToGallery(bytes: bytes, fileName: fileName);
+      return const Right<Failure, void>(null);
+    } on GalException catch (e, stack) {
+      if (kDebugMode) {
+        print('Erreur Gal saveImageToGallery: $e\n$stack');
+      }
+      return switch (e.type) {
+        GalExceptionType.permissionDenied => const Left<Failure, void>(
+          ForbiddenFailure(message: 'Accès à la photothèque refusé. Vérifiez les réglages de confidentialité.'),
+        ),
+        GalExceptionType.notEnoughSpace => const Left<Failure, void>(
+          BadRequestFailure(message: 'Espace de stockage insuffisant sur votre appareil.'),
+        ),
+        GalExceptionType.notSupportedFormat => const Left<Failure, void>(
+          BadRequestFailure(message: 'Format d’image non pris en charge par la photothèque.'),
+        ),
+        GalExceptionType.unexpected => const Left<Failure, void>(
+          BadRequestFailure(message: 'Impossible d’enregistrer l’image dans la photothèque.'),
+        ),
+      };
+    } on Exception catch (e, stack) {
+      if (kDebugMode) {
+        print('Erreur saveImageToGallery: $e\n$stack');
+      }
+      return const Left<Failure, void>(
+        BadRequestFailure(message: 'Impossible d’enregistrer l’image dans la photothèque.'),
+      );
     }
   }
 }

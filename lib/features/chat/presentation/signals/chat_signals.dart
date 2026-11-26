@@ -706,7 +706,10 @@ class ChatSignals {
     return isSuccess;
   }
 
-  Future<Uint8List?> getOrDownloadMedia(EncryptedMediaAttachment attachment) async {
+  Future<Uint8List?> getOrDownloadMedia(
+    EncryptedMediaAttachment attachment, {
+    String? messageId,
+  }) async {
     if (attachment.isDeleted) {
       return null;
     }
@@ -717,6 +720,9 @@ class ChatSignals {
     final Either<Failure, Uint8List> result = await downloadAndDecryptMediaUseCase(attachment);
     final Uint8List? decrypted = result.fold(
       ifLeft: (Failure failure) {
+        if (failure is NotFoundFailure && messageId != null && messageId.isNotEmpty) {
+          unawaited(markLocalMediaAsDeletedUseCase(messageId: messageId));
+        }
         if (kDebugMode) {
           print('Erreur téléchargement/déchiffrement média: ${failure.message}');
         }

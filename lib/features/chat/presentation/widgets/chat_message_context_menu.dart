@@ -1,10 +1,15 @@
+import 'package:dart_either/dart_either.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/entities/encrypted_media_attachment.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/signals/chat_signals.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/view_models/message_view_model.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_context_menu_action_button.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_delete_media_dialog.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_quick_reaction_bar.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
+import 'package:rose_gold_app_messenger/features/core/errors/failures.dart';
+import 'package:rose_gold_app_messenger/features/media/domain/usecases/save_image_to_gallery_use_case.dart';
 import 'package:rose_gold_app_messenger/features/moderation/presentation/widgets/report_message_bottom_sheet.dart';
 import 'package:rose_gold_app_messenger/themes/themes_all_export.dart';
 import 'package:signals_flutter/signals_flutter.dart';
@@ -69,6 +74,54 @@ class ChatMessageContextMenu extends StatelessWidget {
                                 label: 'Épingler',
                                 onTap: () {},
                               ),
+                              if (selectedMessage.isImage && selectedMessage.attachment != null)
+                                ChatContextMenuActionButton(
+                                  icon: Icons.download_rounded,
+                                  label: 'Enregistrer l’image',
+                                  onTap: () async {
+                                    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+                                    final EncryptedMediaAttachment attachment = selectedMessage.attachment!;
+                                    final String messageId = selectedMessage.id;
+                                    chatSignals.clearSelectedMessage();
+
+                                    final Uint8List? bytes = await chatSignals.getOrDownloadMedia(
+                                      attachment,
+                                      messageId: messageId,
+                                    );
+                                    if (bytes == null) {
+                                      messenger.showSnackBar(
+                                        const SnackBar(
+                                          content: Text('Média supprimé par son propriétaire'),
+                                          behavior: .floating,
+                                        ),
+                                      );
+                                      return;
+                                    }
+
+                                    final Either<Failure, void> saveResult = await kGetIt<SaveImageToGalleryUseCase>()(
+                                      bytes: bytes,
+                                      fileName: attachment.fileName,
+                                    );
+                                    saveResult.fold(
+                                      ifLeft: (Failure failure) {
+                                        messenger.showSnackBar(
+                                          SnackBar(
+                                            content: Text(failure.message),
+                                            behavior: .floating,
+                                          ),
+                                        );
+                                      },
+                                      ifRight: (_) {
+                                        messenger.showSnackBar(
+                                          const SnackBar(
+                                            content: Text('Image enregistrée dans votre photothèque'),
+                                            behavior: .floating,
+                                          ),
+                                        );
+                                      },
+                                    );
+                                  },
+                                ),
                               if (selectedMessage.isMe && selectedMessage.hasMedia && !selectedMessage.isMediaDeleted)
                                 ChatContextMenuActionButton(
                                   icon: Icons.delete_outline_rounded,
