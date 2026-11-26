@@ -12,6 +12,7 @@ import 'package:rose_gold_app_messenger/features/chat/data/models/user_public_ke
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/encrypted_media_attachment.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reply_entity.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/entities/pinned_message_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/repositories/chat_repository.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/params.dart';
 import 'package:rose_gold_app_messenger/features/core/errors/failures.dart';
@@ -720,6 +721,47 @@ class ChatRepositoryImpl extends ChatRepository {
   @override
   Future<void> markLocalMediaAsDeleted({required String messageId}) async {
     await localDataSource.markMessageMediaAsDeleted(messageId: messageId);
+  }
+
+  @override
+  Future<Either<Failure, ({PinnedMessageEntity? pinnedMessage, bool isRoomOwner})>> getRoomPinInfo({
+    required String roomId,
+  }) async {
+    try {
+      final ({bool isRoomOwner, PinnedMessageEntity? pinnedMessage}) info = await remoteDataSource.getRoomPinInfo(
+        roomId: roomId,
+      );
+      return Right<Failure, ({PinnedMessageEntity? pinnedMessage, bool isRoomOwner})>(info);
+    } on Exception catch (e, stack) {
+      if (kDebugMode) {
+        print('Erreur getRoomPinInfo: $e\n$stack');
+      }
+      return const Left<Failure, ({PinnedMessageEntity? pinnedMessage, bool isRoomOwner})>(ServerFailure());
+    }
+  }
+
+  @override
+  Future<Either<Failure, void>> setRoomPinnedMessage({
+    required String roomId,
+    PinnedMessageEntity? pinnedMessage,
+  }) async {
+    try {
+      await remoteDataSource.setRoomPinnedMessage(
+        roomId: roomId,
+        pinnedMessage: pinnedMessage,
+      );
+      return const Right<Failure, void>(null);
+    } on PostgrestException catch (e, stack) {
+      if (kDebugMode) {
+        print('Erreur Postgrest setRoomPinnedMessage: $e\n$stack');
+      }
+      return Left<Failure, void>(ForbiddenFailure(message: e.message));
+    } on Exception catch (e, stack) {
+      if (kDebugMode) {
+        print('Erreur setRoomPinnedMessage: $e\n$stack');
+      }
+      return const Left<Failure, void>(ServerFailure());
+    }
   }
 
   @override

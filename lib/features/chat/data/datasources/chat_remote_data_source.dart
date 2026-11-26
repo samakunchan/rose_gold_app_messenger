@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:rose_gold_app_messenger/features/chat/data/models/message_model.dart';
 import 'package:rose_gold_app_messenger/features/chat/data/models/user_public_key_model.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/entities/pinned_message_entity.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 abstract class ChatRemoteDataSource {
@@ -48,6 +49,11 @@ abstract class ChatRemoteDataSource {
     required bool isRemoved,
   });
   Stream<List<Map<String, dynamic>>> getRoomReactionsStream({required String roomId});
+  Future<({PinnedMessageEntity? pinnedMessage, bool isRoomOwner})> getRoomPinInfo({required String roomId});
+  Future<void> setRoomPinnedMessage({
+    required String roomId,
+    PinnedMessageEntity? pinnedMessage,
+  });
 }
 
 class ChatRemoteDataSourceImpl extends ChatRemoteDataSource {
@@ -388,5 +394,48 @@ class ChatRemoteDataSourceImpl extends ChatRemoteDataSource {
   @override
   Stream<List<Map<String, dynamic>>> getRoomReactionsStream({required String roomId}) {
     return client.from('message_reactions').stream(primaryKey: <String>['id']).eq('room_id', roomId);
+  }
+
+  @override
+  Future<({PinnedMessageEntity? pinnedMessage, bool isRoomOwner})> getRoomPinInfo({required String roomId}) async {
+    final String? currentUserId = client.auth.currentUser?.id;
+    final Map<String, dynamic>? roomRow = await client
+        .from('rooms')
+        .select('pinned_message, created_by')
+        .eq('id', roomId)
+        .maybeSingle();
+
+    PinnedMessageEntity? pinned;
+    final dynamic rawPinned = roomRow?['pinned_message'];
+    if (rawPinned is Map) {
+      pinned = PinnedMessageEntity.fromJson(Map<String, dynamic>.from(rawPinned));
+    }
+
+    bool isOwner = currentUserId != null && roomRow?['created_by'] == currentUserId;
+    if (!isOwner && currentUserId != null) {
+      final Map<String, dynamic>? memberRow = await client
+          .from('room_members')
+          .select('role')
+          .eq('room_id', roomId)
+          .eq('user_id', currentUserId)
+          .maybeSingle();
+      isOwner = memberRow?['role'] == 'owner';
+    }
+
+    return (pinnedMessage: pinned, isRoomOwner: isOwner);
+  }
+
+  @override
+  Future<void> setRoomPinnedMessage({
+    required String roomId,
+    PinnedMessageEntity? pinnedMessage,
+  }) async {
+    await client.rpc<void>(
+      'set_room_pinned_message',
+      params: <String, dynamic>{
+        'p_room_id': roomId,
+        'p_pinned_message': pinnedMessage?.toJson(),
+      },
+    );
   }
 }

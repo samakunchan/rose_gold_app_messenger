@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:dart_either/dart_either.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/encrypted_media_attachment.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_entity.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/entities/pinned_message_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/params.dart';
 import 'package:rose_gold_app_messenger/features/core/errors/failures.dart';
 
@@ -31,4 +32,11 @@ abstract class ChatRepository {
     required String storagePath,
   });
   Future<void> markLocalMediaAsDeleted({required String messageId});
+  Future<Either<Failure, ({PinnedMessageEntity? pinnedMessage, bool isRoomOwner})>> getRoomPinInfo({
+    required String roomId,
+  });
+  Future<Either<Failure, void>> setRoomPinnedMessage({
+    required String roomId,
+    PinnedMessageEntity? pinnedMessage,
+  });
 }

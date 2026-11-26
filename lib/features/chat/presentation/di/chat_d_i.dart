@@ -8,6 +8,7 @@ import 'package:rose_gold_app_messenger/features/chat/domain/usecases/delete_mes
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/download_and_decrypt_media_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_chat_messages_stream_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_passphrase_use_case.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_room_pin_info_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_room_reactions_stream_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/initialize_e2ee_keys_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/mark_local_media_as_deleted_use_case.dart';
@@ -17,6 +18,7 @@ import 'package:rose_gold_app_messenger/features/chat/domain/usecases/regenerate
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/rotate_room_key_for_new_member_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/search_messages_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/send_encrypted_message_use_case.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/set_room_pinned_message_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/toggle_message_reaction_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/update_passphrase_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/signals/chat_signals.dart';
@@ -91,6 +93,12 @@ void initChatDI() {
     ..registerLazySingleton<MarkLocalMediaAsDeletedUseCase>(
       () => MarkLocalMediaAsDeletedUseCase(repository: kGetIt<ChatRepository>()),
     )
+    ..registerLazySingleton<GetRoomPinInfoUseCase>(
+      () => GetRoomPinInfoUseCase(repository: kGetIt<ChatRepository>()),
+    )
+    ..registerLazySingleton<SetRoomPinnedMessageUseCase>(
+      () => SetRoomPinnedMessageUseCase(repository: kGetIt<ChatRepository>()),
+    )
     /// Signals
     ..registerLazySingleton<ChatSignals>(
       () => ChatSignals(
@@ -108,6 +116,8 @@ void initChatDI() {
         markMessagesAsReadByPeerUseCase: kGetIt<MarkMessagesAsReadByPeerUseCase>(),
         deleteMessageMediaUseCase: kGetIt<DeleteMessageMediaUseCase>(),
         markLocalMediaAsDeletedUseCase: kGetIt<MarkLocalMediaAsDeletedUseCase>(),
+        getRoomPinInfoUseCase: kGetIt<GetRoomPinInfoUseCase>(),
+        setRoomPinnedMessageUseCase: kGetIt<SetRoomPinnedMessageUseCase>(),
         supabaseClient: kGetIt<SupabaseClient>(),
       ),
     );

@@ -6,10 +6,12 @@ import 'package:rose_gold_app_messenger/features/chat/domain/entities/encrypted_
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reaction_group_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reply_entity.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/entities/pinned_message_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/delete_message_media_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/download_and_decrypt_media_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_chat_messages_stream_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_passphrase_use_case.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_room_pin_info_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_room_reactions_stream_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/initialize_e2ee_keys_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/mark_local_media_as_deleted_use_case.dart';
@@ -19,6 +21,7 @@ import 'package:rose_gold_app_messenger/features/chat/domain/usecases/params.dar
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/regenerate_passphrase_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/search_messages_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/send_encrypted_message_use_case.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/set_room_pinned_message_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/toggle_message_reaction_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/update_passphrase_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/view_models/message_view_model.dart';
@@ -42,6 +45,8 @@ class ChatSignals {
     required this.markMessagesAsReadByPeerUseCase,
     required this.deleteMessageMediaUseCase,
     required this.markLocalMediaAsDeletedUseCase,
+    required this.getRoomPinInfoUseCase,
+    required this.setRoomPinnedMessageUseCase,
     required this.supabaseClient,
   });
 
@@ -59,6 +64,8 @@ class ChatSignals {
   final MarkMessagesAsReadByPeerUseCase markMessagesAsReadByPeerUseCase;
   final DeleteMessageMediaUseCase deleteMessageMediaUseCase;
   final MarkLocalMediaAsDeletedUseCase markLocalMediaAsDeletedUseCase;
+  final GetRoomPinInfoUseCase getRoomPinInfoUseCase;
+  final SetRoomPinnedMessageUseCase setRoomPinnedMessageUseCase;
   final SupabaseClient supabaseClient;
 
   static const Duration _typingMaxDuration = Duration(minutes: 1);
@@ -68,9 +75,11 @@ class ChatSignals {
   final Signal<bool> isSearching = .new(false);
   final Signal<bool> isPassphraseLoading = .new(false);
   final Signal<bool> isTyping = .new(false);
+  final Signal<bool> isCurrentUserRoomOwner = .new(false);
   final Signal<String?> currentRoomId = .new(null);
   final Signal<String?> selectedMessageId = signal<String?>(null);
   final Signal<MessageViewModel?> replyingToMessage = signal<MessageViewModel?>(null);
+  final Signal<PinnedMessageEntity?> pinnedMessage = signal<PinnedMessageEntity?>(null);
   final Signal<Set<String>> revealedBlockedMessageIds = signal<Set<String>>(<String>{});
   final Signal<String?> currentPassphrase = signal<String?>(null);
   final Signal<List<MessageViewModel>> messages = signal<List<MessageViewModel>>(<MessageViewModel>[]);
@@ -343,9 +352,12 @@ class ChatSignals {
     _rawEntities = <MessageEntity>[];
     _rawReactionRows = <Map<String, dynamic>>[];
     currentRoomId.value = roomId;
+    pinnedMessage.value = null;
+    isCurrentUserRoomOwner.value = false;
     isLoading.value = true;
     _markRoomAsReadLocally(roomId);
     unawaited(markRoomMessagesAsReadUseCase(roomId: roomId));
+    unawaited(_loadRoomPinInfo(roomId: roomId));
 
     final String currentUserId = supabaseClient.auth.currentUser?.id ?? '';
     unawaited(_subscribeToTypingChannel(roomId: roomId));
@@ -479,6 +491,19 @@ class ChatSignals {
                 _decryptedMediaCache.remove(storagePath);
               }
               unawaited(markLocalMediaAsDeletedUseCase(messageId: messageId));
+            }
+          },
+        )
+        .onBroadcast(
+          event: 'pinned_message_updated',
+          callback: (Map<String, dynamic> payload) {
+            final dynamic rawPinned = payload['pinned_message'];
+            if (rawPinned == null) {
+              pinnedMessage.value = null;
+            } else if (rawPinned is Map) {
+              pinnedMessage.value = PinnedMessageEntity.fromJson(
+                Map<String, dynamic>.from(rawPinned),
+              );
             }
           },
         )
@@ -761,6 +786,81 @@ class ChatSignals {
     return result.isRight;
   }
 
+  Future<void> _loadRoomPinInfo({required String roomId}) async {
+    final Either<Failure, ({PinnedMessageEntity? pinnedMessage, bool isRoomOwner})> result = await getRoomPinInfoUseCase(
+      roomId: roomId,
+    );
+    if (currentRoomId.value != roomId) {
+      return;
+    }
+    result.fold(
+      ifLeft: (Failure failure) {
+        if (kDebugMode) {
+          print('Erreur _loadRoomPinInfo: ${failure.message}');
+        }
+      },
+      ifRight: (({bool isRoomOwner, PinnedMessageEntity? pinnedMessage}) info) {
+        pinnedMessage.value = info.pinnedMessage;
+        isCurrentUserRoomOwner.value = info.isRoomOwner;
+      },
+    );
+  }
+
+  Future<bool> pinMessage(MessageViewModel message) async {
+    if (!isCurrentUserRoomOwner.value) {
+      return false;
+    }
+
+    final PinnedMessageEntity entity = message.toPinnedMessageEntity();
+    final Either<Failure, void> result = await setRoomPinnedMessageUseCase(
+      roomId: message.roomId,
+      pinnedMessage: entity,
+    );
+
+    if (result.isRight) {
+      pinnedMessage.value = entity;
+      clearSelectedMessage();
+      unawaited(
+        _typingChannel?.sendBroadcastMessage(
+          event: 'pinned_message_updated',
+          payload: <String, dynamic>{
+            'room_id': message.roomId,
+            'pinned_message': entity.toJson(),
+          },
+        ),
+      );
+      return true;
+    }
+    return false;
+  }
+
+  Future<bool> unpinMessage() async {
+    final String? roomId = currentRoomId.value;
+    if (!isCurrentUserRoomOwner.value || roomId == null) {
+      return false;
+    }
+
+    final Either<Failure, void> result = await setRoomPinnedMessageUseCase(
+      roomId: roomId,
+    );
+
+    if (result.isRight) {
+      pinnedMessage.value = null;
+      clearSelectedMessage();
+      unawaited(
+        _typingChannel?.sendBroadcastMessage(
+          event: 'pinned_message_updated',
+          payload: <String, dynamic>{
+            'room_id': roomId,
+            'pinned_message': null,
+          },
+        ),
+      );
+      return true;
+    }
+    return false;
+  }
+
   Future<void> search({required String query, String? roomId}) async {
     final String trimmed = query.trim();
     if (trimmed.isEmpty) {
@@ -808,6 +908,8 @@ class ChatSignals {
     currentRoomId.value = null;
     selectedMessageId.value = null;
     replyingToMessage.value = null;
+    pinnedMessage.value = null;
+    isCurrentUserRoomOwner.value = false;
     revealedBlockedMessageIds.value = <String>{};
     messages.value = <MessageViewModel>[];
     _decryptedMediaCache.clear();

@@ -6,6 +6,7 @@ import 'package:rose_gold_app_messenger/features/chat/presentation/signals/chat_
 import 'package:rose_gold_app_messenger/features/chat/presentation/view_models/message_view_model.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_context_menu_action_button.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_delete_media_dialog.dart';
+import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_pin_message_confirm_dialog.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_quick_reaction_bar.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
 import 'package:rose_gold_app_messenger/features/core/errors/failures.dart';
@@ -69,11 +70,53 @@ class ChatMessageContextMenu extends StatelessWidget {
                                 label: 'Répondre',
                                 onTap: () => chatSignals.setReplyTo(selectedMessage),
                               ),
-                              ChatContextMenuActionButton(
-                                icon: Icons.push_pin_outlined,
-                                label: 'Épingler',
-                                onTap: () {},
-                              ),
+                              if (chatSignals.isCurrentUserRoomOwner.value)
+                                ChatContextMenuActionButton(
+                                  icon: chatSignals.pinnedMessage.value?.messageId == selectedMessage.id
+                                      ? Icons.push_pin_rounded
+                                      : Icons.push_pin_outlined,
+                                  label: chatSignals.pinnedMessage.value?.messageId == selectedMessage.id
+                                      ? 'Désépingler'
+                                      : 'Épingler',
+                                  onTap: () async {
+                                    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+                                    final bool isAlreadyPinned =
+                                        chatSignals.pinnedMessage.value?.messageId == selectedMessage.id;
+                                    final bool hasExistingPin = chatSignals.pinnedMessage.value != null;
+                                    chatSignals.clearSelectedMessage();
+
+                                    if (isAlreadyPinned) {
+                                      final bool ok = await chatSignals.unpinMessage();
+                                      if (ok) {
+                                        messenger.showSnackBar(
+                                          const SnackBar(
+                                            content: Text('Message désépinglé'),
+                                            behavior: .floating,
+                                          ),
+                                        );
+                                      }
+                                      return;
+                                    }
+
+                                    final bool confirmed = await ChatPinMessageConfirmDialog.show(
+                                      context,
+                                      hasExistingPin: hasExistingPin,
+                                    );
+                                    if (!confirmed) {
+                                      return;
+                                    }
+
+                                    final bool ok = await chatSignals.pinMessage(selectedMessage);
+                                    messenger.showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          ok ? 'Message épinglé en haut du salon' : 'Impossible d’épingler ce message',
+                                        ),
+                                        behavior: .floating,
+                                      ),
+                                    );
+                                  },
+                                ),
                               if (selectedMessage.isImage && selectedMessage.attachment != null)
                                 ChatContextMenuActionButton(
                                   icon: Icons.download_rounded,

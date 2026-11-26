@@ -6,6 +6,7 @@ import 'package:rose_gold_app_messenger/features/chat/domain/entities/encrypted_
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reaction_group_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reply_entity.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/entities/pinned_message_entity.dart';
 import 'package:rose_gold_app_messenger/l10n/app/app_localizations.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
@@ -202,6 +203,16 @@ class MessageViewModel {
       senderId: senderId,
       senderName: rawSenderUsername,
       text: replyPreviewText,
+    );
+  }
+
+  PinnedMessageEntity toPinnedMessageEntity() {
+    return PinnedMessageEntity(
+      messageId: id,
+      senderId: senderId,
+      senderName: rawSenderUsername,
+      text: replyPreviewText,
+      pinnedAt: DateTime.now().toUtc().toIso8601String(),
     );
   }
 }
