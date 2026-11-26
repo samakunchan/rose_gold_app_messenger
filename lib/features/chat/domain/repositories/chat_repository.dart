@@ -39,4 +39,5 @@ abstract class ChatRepository {
     required String roomId,
     PinnedMessageEntity? pinnedMessage,
   });
+  Future<Either<Failure, void>> clearRoomHistory({required String roomId});
 }

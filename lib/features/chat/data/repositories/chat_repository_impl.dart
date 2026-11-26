@@ -16,6 +16,7 @@ import 'package:rose_gold_app_messenger/features/chat/domain/entities/pinned_mes
 import 'package:rose_gold_app_messenger/features/chat/domain/repositories/chat_repository.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/params.dart';
 import 'package:rose_gold_app_messenger/features/core/errors/failures.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class ChatRepositoryImpl extends ChatRepository {
@@ -24,12 +25,16 @@ class ChatRepositoryImpl extends ChatRepository {
     required this.cryptoDataSource,
     required this.localDataSource,
     required this.supabaseClient,
+    required this.preferences,
   });
+
+  static const String _clearedTimestampsKey = 'chat_cleared_timestamps';
 
   final ChatRemoteDataSource remoteDataSource;
   final ChatCryptoDataSource cryptoDataSource;
   final ChatLocalDataSource localDataSource;
   final SupabaseClient supabaseClient;
+  final SharedPreferencesWithCache preferences;
 
   String get _currentUserId => supabaseClient.auth.currentUser?.id ?? '';
 
@@ -505,8 +510,16 @@ class ChatRepositoryImpl extends ChatRepository {
       // 6. Déchiffrer uniquement les messages appartenant aux époques où l'utilisateur était présent
       final List<MessageEntity> newlyDecrypted = <MessageEntity>[];
       bool hasUnreadFromPeers = false;
+      final DateTime? clearedAt = _getClearedAt(userId: userId, roomId: params.roomId);
 
       for (final MessageModel model in models) {
+        if (clearedAt != null) {
+          final DateTime? msgDate = DateTime.tryParse(model.createdAt)?.toUtc();
+          if (msgDate != null && !msgDate.isAfter(clearedAt)) {
+            continue;
+          }
+        }
+
         // Ignorer tout message d'une époque pour laquelle l'utilisateur ne possède pas la clé
         final bool hasEpochKey = roomKeysByFingerprint.containsKey(model.keyFingerprint) || model.senderId == userId;
         if (!hasEpochKey) {
@@ -761,6 +774,72 @@ class ChatRepositoryImpl extends ChatRepository {
         print('Erreur setRoomPinnedMessage: $e\n$stack');
       }
       return const Left<Failure, void>(ServerFailure());
+    }
+  }
+
+  DateTime? _getClearedAt({required String userId, required String roomId}) {
+    final String? raw = preferences.getString(_clearedTimestampsKey);
+    if (raw == null || raw.isEmpty) {
+      return null;
+    }
+    try {
+      final dynamic decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        final dynamic value = decoded['$userId:$roomId'];
+        if (value is String) {
+          return DateTime.tryParse(value)?.toUtc();
+        }
+      }
+    } on Exception {
+      // Ignorer si la valeur stockée est corrompue
+    }
+    return null;
+  }
+
+  Future<void> _saveClearedAt({
+    required String userId,
+    required String roomId,
+    required DateTime clearedAt,
+  }) async {
+    final Map<String, String> map = <String, String>{};
+    final String? raw = preferences.getString(_clearedTimestampsKey);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final dynamic decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          decoded.forEach((Object? key, Object? value) {
+            if (key is String && value is String) {
+              map[key] = value;
+            }
+          });
+        }
+      } on Exception {
+        // Repartir d'une map propre si le JSON est invalide
+      }
+    }
+    map['$userId:$roomId'] = clearedAt.toUtc().toIso8601String();
+    await preferences.setString(_clearedTimestampsKey, jsonEncode(map));
+  }
+
+  @override
+  Future<Either<Failure, void>> clearRoomHistory({required String roomId}) async {
+    try {
+      final String userId = _currentUserId;
+      if (userId.isNotEmpty) {
+        await _saveClearedAt(
+          userId: userId,
+          roomId: roomId,
+          clearedAt: DateTime.now().toUtc(),
+        );
+      }
+      await localDataSource.clearRoom(roomId: roomId);
+      unawaited(remoteDataSource.markRoomMessagesAsRead(roomId: roomId));
+      return const Right<Failure, void>(null);
+    } on Exception catch (e, stack) {
+      if (kDebugMode) {
+        print('Erreur clearRoomHistory: $e\n$stack');
+      }
+      return const Left<Failure, void>(CacheFailure());
     }
   }
 

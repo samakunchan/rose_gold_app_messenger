@@ -4,6 +4,7 @@ import 'package:rose_gold_app_messenger/features/chat/data/datasources/chat_loca
 import 'package:rose_gold_app_messenger/features/chat/data/datasources/chat_remote_data_source.dart';
 import 'package:rose_gold_app_messenger/features/chat/data/repositories/chat_repository_impl.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/repositories/chat_repository.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/clear_room_history_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/delete_message_media_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/download_and_decrypt_media_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_chat_messages_stream_use_case.dart';
@@ -24,6 +25,7 @@ import 'package:rose_gold_app_messenger/features/chat/domain/usecases/update_pas
 import 'package:rose_gold_app_messenger/features/chat/presentation/signals/chat_signals.dart';
 import 'package:rose_gold_app_messenger/features/core/database/app_database.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void initChatDI() {
@@ -45,6 +47,7 @@ void initChatDI() {
         cryptoDataSource: kGetIt<ChatCryptoDataSource>(),
         localDataSource: kGetIt<ChatLocalDataSource>(),
         supabaseClient: kGetIt<SupabaseClient>(),
+        preferences: kGetIt<SharedPreferencesWithCache>(),
       ),
     )
     /// Use Cases
@@ -99,6 +102,9 @@ void initChatDI() {
     ..registerLazySingleton<SetRoomPinnedMessageUseCase>(
       () => SetRoomPinnedMessageUseCase(repository: kGetIt<ChatRepository>()),
     )
+    ..registerLazySingleton<ClearRoomHistoryUseCase>(
+      () => ClearRoomHistoryUseCase(repository: kGetIt<ChatRepository>()),
+    )
     /// Signals
     ..registerLazySingleton<ChatSignals>(
       () => ChatSignals(
@@ -118,6 +124,7 @@ void initChatDI() {
         markLocalMediaAsDeletedUseCase: kGetIt<MarkLocalMediaAsDeletedUseCase>(),
         getRoomPinInfoUseCase: kGetIt<GetRoomPinInfoUseCase>(),
         setRoomPinnedMessageUseCase: kGetIt<SetRoomPinnedMessageUseCase>(),
+        clearRoomHistoryUseCase: kGetIt<ClearRoomHistoryUseCase>(),
         supabaseClient: kGetIt<SupabaseClient>(),
       ),
     );

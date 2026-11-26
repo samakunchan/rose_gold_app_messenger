@@ -53,4 +53,35 @@ void main() {
     final List<MessageEntity> searchNotFound = await dataSource.searchMessages(query: 'introuvable');
     expect(searchNotFound.isEmpty, isTrue);
   });
+
+  test('clearRoom deletes local messages and reactions only for the targeted room', () async {
+    const MessageEntity room1Msg = MessageEntity(
+      id: 'm1',
+      roomId: 'room_1',
+      senderId: 'alice',
+      decryptedContent: 'Message salon 1',
+      keyFingerprint: 'fp1',
+      createdAt: '2026-11-26T10:00:00.000Z',
+    );
+    const MessageEntity room2Msg = MessageEntity(
+      id: 'm2',
+      roomId: 'room_2',
+      senderId: 'bob',
+      decryptedContent: 'Message salon 2',
+      keyFingerprint: 'fp2',
+      createdAt: '2026-11-26T10:05:00.000Z',
+    );
+
+    await dataSource.saveMessages(<MessageEntity>[room1Msg, room2Msg]);
+    await dataSource.saveReaction(roomId: 'room_1', messageId: 'm1', userId: 'alice', emoji: '🔥');
+    await dataSource.saveReaction(roomId: 'room_2', messageId: 'm2', userId: 'bob', emoji: '❤️');
+
+    await dataSource.clearRoom(roomId: 'room_1');
+
+    final List<MessageEntity> remainingRoom1 = await dataSource.getRoomMessages(roomId: 'room_1');
+    final List<MessageEntity> remainingRoom2 = await dataSource.getRoomMessages(roomId: 'room_2');
+    expect(remainingRoom1, isEmpty);
+    expect(remainingRoom2.length, equals(1));
+    expect(remainingRoom2.first.id, equals('m2'));
+  });
 }

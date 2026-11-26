@@ -7,6 +7,7 @@ import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_en
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reaction_group_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reply_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/pinned_message_entity.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/clear_room_history_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/delete_message_media_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/download_and_decrypt_media_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_chat_messages_stream_use_case.dart';
@@ -47,6 +48,7 @@ class ChatSignals {
     required this.markLocalMediaAsDeletedUseCase,
     required this.getRoomPinInfoUseCase,
     required this.setRoomPinnedMessageUseCase,
+    required this.clearRoomHistoryUseCase,
     required this.supabaseClient,
   });
 
@@ -66,6 +68,7 @@ class ChatSignals {
   final MarkLocalMediaAsDeletedUseCase markLocalMediaAsDeletedUseCase;
   final GetRoomPinInfoUseCase getRoomPinInfoUseCase;
   final SetRoomPinnedMessageUseCase setRoomPinnedMessageUseCase;
+  final ClearRoomHistoryUseCase clearRoomHistoryUseCase;
   final SupabaseClient supabaseClient;
 
   static const Duration _typingMaxDuration = Duration(minutes: 1);
@@ -856,6 +859,23 @@ class ChatSignals {
           },
         ),
       );
+      return true;
+    }
+    return false;
+  }
+
+  Future<bool> clearCurrentRoomHistory({required String roomId}) async {
+    final Either<Failure, void> result = await clearRoomHistoryUseCase(roomId: roomId);
+    if (result.isRight) {
+      _rawEntities = <MessageEntity>[];
+      _rawReactionRows = <Map<String, dynamic>>[];
+      _decryptedMediaCache.clear();
+      messages.value = <MessageViewModel>[];
+      selectedMessageId.value = null;
+      replyingToMessage.value = null;
+      revealedBlockedMessageIds.value = <String>{};
+      clearSearch();
+      _markRoomAsReadLocally(roomId);
       return true;
     }
     return false;
