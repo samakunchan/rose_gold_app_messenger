@@ -40,10 +40,12 @@ abstract class ChatRemoteDataSource {
     required String fileExtension,
   });
   Future<Uint8List> downloadEncryptedMedia({required String storagePath});
+  Future<void> deleteEncryptedMedia({required String storagePath});
   Future<void> toggleReaction({
     required String roomId,
     required String messageId,
     required String emoji,
+    required bool isRemoved,
   });
   Stream<List<Map<String, dynamic>>> getRoomReactionsStream({required String roomId});
 }
@@ -355,35 +357,32 @@ class ChatRemoteDataSourceImpl extends ChatRemoteDataSource {
   }
 
   @override
+  Future<void> deleteEncryptedMedia({required String storagePath}) async {
+    try {
+      await client.storage.from('chat-attachments-encrypted').remove(<String>[storagePath]);
+    } on Exception catch (_) {}
+  }
+
+  @override
   Future<void> toggleReaction({
     required String roomId,
     required String messageId,
     required String emoji,
+    required bool isRemoved,
   }) async {
     final String? currentUserId = client.auth.currentUser?.id;
     if (currentUserId == null) {
       return;
     }
 
-    final Map<String, dynamic>? existing = await client
-        .from('message_reactions')
-        .select('id')
-        .eq('message_id', messageId)
-        .eq('user_id', currentUserId)
-        .eq('emoji', emoji)
-        .maybeSingle();
-
-    if (existing != null) {
-      final String existingId = existing['id'] as String;
-      await client.from('message_reactions').delete().eq('id', existingId);
-    } else {
-      await client.from('message_reactions').insert(<String, dynamic>{
-        'room_id': roomId,
-        'message_id': messageId,
-        'user_id': currentUserId,
-        'emoji': emoji,
-      });
-    }
+    await client.from('message_reactions').upsert(<String, dynamic>{
+      'room_id': roomId,
+      'message_id': messageId,
+      'user_id': currentUserId,
+      'emoji': emoji,
+      'is_removed': isRemoved,
+      'read_by': <String>[currentUserId],
+    });
   }
 
   @override

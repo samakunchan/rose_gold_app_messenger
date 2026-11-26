@@ -521,7 +521,8 @@ class ChatRepositoryImpl extends ChatRepository {
         // Vérifier si le message est déjà en cache local
         if (cachedMap.containsKey(model.id)) {
           final MessageEntity cachedEntity = cachedMap[model.id]!;
-          if (!cachedEntity.decryptedContent.contains('🔒')) {
+          final bool isCorrupted = cachedEntity.decryptedContent.startsWith('{') && cachedEntity.decryptedContent.contains('"text"');
+          if (!cachedEntity.decryptedContent.contains('🔒') && !isCorrupted) {
             // Mettre à jour readBy ou le profil si changement
             final bool readByChanged = !setEquals(cachedEntity.readBy.toSet(), model.readBy.toSet());
             final bool profileChanged = senderProfile?.username != null && cachedEntity.senderUsername != senderProfile?.username;
@@ -607,21 +608,22 @@ class ChatRepositoryImpl extends ChatRepository {
 
         try {
           final dynamic decoded = jsonDecode(decryptedPayload);
-          if (decoded is Map<String, dynamic>) {
-            if (decoded.containsKey('text')) {
-              final dynamic textVal = decoded['text'];
+          if (decoded is Map) {
+            final Map<String, dynamic> map = Map<String, dynamic>.from(decoded);
+            if (map.containsKey('text')) {
+              final dynamic textVal = map['text'];
               finalText = textVal is String ? textVal : '';
             }
-            if (decoded.containsKey('attachment')) {
-              final dynamic rawAttachment = decoded['attachment'];
-              if (rawAttachment is Map<String, dynamic>) {
-                attachment = EncryptedMediaAttachment.fromJson(rawAttachment);
+            if (map.containsKey('attachment')) {
+              final dynamic rawAttachment = map['attachment'];
+              if (rawAttachment is Map) {
+                attachment = EncryptedMediaAttachment.fromJson(Map<String, dynamic>.from(rawAttachment));
               }
             }
-            if (decoded.containsKey('reply_to')) {
-              final dynamic rawReply = decoded['reply_to'];
-              if (rawReply is Map<String, dynamic>) {
-                replyTo = MessageReplyEntity.fromJson(rawReply);
+            if (map.containsKey('reply_to')) {
+              final dynamic rawReply = map['reply_to'];
+              if (rawReply is Map) {
+                replyTo = MessageReplyEntity.fromJson(Map<String, dynamic>.from(rawReply));
               }
             }
           }
@@ -667,6 +669,9 @@ class ChatRepositoryImpl extends ChatRepository {
   Future<Either<Failure, Uint8List>> downloadAndDecryptMedia({
     required EncryptedMediaAttachment attachment,
   }) async {
+    if (attachment.isDeleted) {
+      return const Left<Failure, Uint8List>(NotFoundFailure(message: 'Média supprimé par son propriétaire'));
+    }
     try {
       final Uint8List encryptedBytes = await remoteDataSource.downloadEncryptedMedia(
         storagePath: attachment.storagePath,
@@ -681,8 +686,31 @@ class ChatRepositoryImpl extends ChatRepository {
       if (kDebugMode) {
         print('Erreur downloadAndDecryptMedia: $e\n$stack');
       }
-      return const Left<Failure, Uint8List>(CryptoFailure());
+      return const Left<Failure, Uint8List>(NotFoundFailure(message: 'Média supprimé par son propriétaire'));
     }
+  }
+
+  @override
+  Future<Either<Failure, void>> deleteMessageMedia({
+    required String roomId,
+    required String messageId,
+    required String storagePath,
+  }) async {
+    try {
+      await remoteDataSource.deleteEncryptedMedia(storagePath: storagePath);
+      await localDataSource.markMessageMediaAsDeleted(messageId: messageId);
+      return const Right<Failure, void>(null);
+    } on Exception catch (e, stack) {
+      if (kDebugMode) {
+        print('Erreur deleteMessageMedia: $e\n$stack');
+      }
+      return const Left<Failure, void>(ServerFailure());
+    }
+  }
+
+  @override
+  Future<void> markLocalMediaAsDeleted({required String messageId}) async {
+    await localDataSource.markMessageMediaAsDeleted(messageId: messageId);
   }
 
   @override
@@ -827,11 +855,13 @@ class ChatRepositoryImpl extends ChatRepository {
   Future<Either<Failure, void>> toggleReaction({required ToggleMessageReactionParams params}) async {
     try {
       final String userId = _currentUserId;
+      bool isRemoved = false;
       if (userId.isNotEmpty) {
         final List<Map<String, dynamic>> existing = await localDataSource.getRoomReactions(roomId: params.roomId);
         final bool alreadyReacted = existing.any(
           (Map<String, dynamic> r) => r['message_id'] == params.messageId && r['user_id'] == userId && r['emoji'] == params.emoji,
         );
+        isRemoved = alreadyReacted;
 
         if (alreadyReacted) {
           // Même émoji retapé -> suppression
@@ -855,6 +885,7 @@ class ChatRepositoryImpl extends ChatRepository {
         roomId: params.roomId,
         messageId: params.messageId,
         emoji: params.emoji,
+        isRemoved: isRemoved,
       );
       return const Right<Failure, void>(null);
     } on Exception catch (e, stack) {
@@ -888,24 +919,27 @@ class ChatRepositoryImpl extends ChatRepository {
             .listen(
               (List<Map<String, dynamic>> remoteRows) async {
                 try {
-                  final List<Map<String, dynamic>> currentLocal = await localDataSource.getRoomReactions(roomId: roomId);
-                  final Set<String> remoteKeys = remoteRows
-                      .map((Map<String, dynamic> r) => '${r['message_id']}_${r['user_id']}_${r['emoji']}')
-                      .toSet();
+                  for (final Map<String, dynamic> row in remoteRows) {
+                    final bool isRemoved = (row['is_removed'] as bool?) ?? false;
+                    final String msgId = row['message_id'] as String;
+                    final String uId = row['user_id'] as String;
+                    final String emoji = row['emoji'] as String;
 
-                  for (final Map<String, dynamic> localItem in currentLocal) {
-                    final String localKey = '${localItem['message_id']}_${localItem['user_id']}_${localItem['emoji']}';
-                    if (!remoteKeys.contains(localKey)) {
+                    if (isRemoved) {
                       await localDataSource.deleteReaction(
-                        messageId: localItem['message_id'] as String,
-                        userId: localItem['user_id'] as String,
-                        emoji: localItem['emoji'] as String,
+                        messageId: msgId,
+                        userId: uId,
+                        emoji: emoji,
+                      );
+                    } else {
+                      await localDataSource.saveReaction(
+                        roomId: roomId,
+                        messageId: msgId,
+                        userId: uId,
+                        emoji: emoji,
+                        createdAt: row['created_at'] as String?,
                       );
                     }
-                  }
-
-                  if (remoteRows.isNotEmpty) {
-                    await localDataSource.saveReactions(remoteRows);
                   }
                 } on Exception catch (e) {
                   if (kDebugMode) {

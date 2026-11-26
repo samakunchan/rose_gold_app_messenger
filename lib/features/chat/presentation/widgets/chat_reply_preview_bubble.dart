@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reply_entity.dart';
 import 'package:rose_gold_app_messenger/themes/themes_all_export.dart';
@@ -32,6 +34,21 @@ class ChatReplyPreviewBubble extends StatelessWidget {
       return '$actualName (à lui-même)';
     }
     return actualName;
+  }
+
+  String _resolveReplyText() {
+    String text = reply.text;
+    if (text.startsWith('{') && text.contains('"text"')) {
+      try {
+        final dynamic decoded = jsonDecode(text);
+        if (decoded is Map && decoded.containsKey('text')) {
+          text = (decoded['text'] as String?) ?? text;
+        }
+      } on Exception {
+        // Ignorer si le format n'est pas un JSON valide
+      }
+    }
+    return text.isNotEmpty ? text : 'Message';
   }
 
   @override
@@ -95,7 +112,7 @@ class ChatReplyPreviewBubble extends StatelessWidget {
                     ],
                   ),
                   Text(
-                    reply.text.isNotEmpty ? reply.text : 'Message',
+                    _resolveReplyText(),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurface,
                       fontSize: 12.5,

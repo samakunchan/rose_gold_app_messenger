@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:equatable/equatable.dart';
 
 class MessageReplyEntity extends Equatable {
@@ -9,10 +11,22 @@ class MessageReplyEntity extends Equatable {
   });
 
   factory fromJson(Map<String, dynamic> json) {
+    String text = (json['text'] as String?) ?? '';
+    if (text.startsWith('{') && text.contains('"text"')) {
+      try {
+        final dynamic decoded = jsonDecode(text);
+        if (decoded is Map && decoded.containsKey('text')) {
+          text = (decoded['text'] as String?) ?? text;
+        }
+      } on Exception {
+        // Ignorer si le format n'est pas un JSON valide
+      }
+    }
+
     return .new(
       messageId: (json['message_id'] as String?) ?? '',
       senderName: (json['sender_name'] as String?) ?? 'Utilisateur',
-      text: (json['text'] as String?) ?? '',
+      text: text,
       senderId: json['sender_id'] as String?,
     );
   }

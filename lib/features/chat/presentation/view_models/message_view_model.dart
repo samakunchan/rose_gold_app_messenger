@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ui';
 
 import 'package:intl/intl.dart';
@@ -26,28 +27,86 @@ class MessageViewModel {
   }
 
   String? get senderAvatarUrl => entity.senderAvatarUrl;
-  String get content => entity.decryptedContent;
+  String get content {
+    final String raw = entity.decryptedContent;
+    if (raw.startsWith('{') && raw.contains('"text"')) {
+      try {
+        final dynamic decoded = jsonDecode(raw);
+        if (decoded is Map && decoded.containsKey('text')) {
+          return (decoded['text'] as String?) ?? raw;
+        }
+      } on Exception {
+        // Ignorer si le format n'est pas un JSON valide
+      }
+    }
+    return raw;
+  }
+
   String? get mediaUrl => entity.mediaUrl;
-  EncryptedMediaAttachment? get attachment => entity.attachment;
-  bool get hasMedia => entity.attachment != null;
-  bool get isImage => entity.attachment?.mimeType.startsWith('image/') ?? false;
-  bool get isVideo => entity.attachment?.mimeType.startsWith('video/') ?? false;
-  String? get mediaFileName => entity.attachment?.fileName;
-  int? get mediaFileSize => entity.attachment?.fileSize;
+  EncryptedMediaAttachment? get attachment {
+    if (entity.attachment != null) {
+      return entity.attachment;
+    }
+    final String raw = entity.decryptedContent;
+    if (raw.startsWith('{') && raw.contains('"attachment"')) {
+      try {
+        final dynamic decoded = jsonDecode(raw);
+        if (decoded is Map && decoded.containsKey('attachment')) {
+          final dynamic rawAttachment = decoded['attachment'];
+          if (rawAttachment is Map) {
+            return EncryptedMediaAttachment.fromJson(Map<String, dynamic>.from(rawAttachment));
+          }
+        }
+      } on Exception {
+        // Ignorer si le format n'est pas un JSON valide
+      }
+    }
+    return null;
+  }
+
+  bool get hasMedia => attachment != null;
+  bool get isMediaDeleted => attachment?.isDeleted ?? false;
+  bool get isImage => !isMediaDeleted && (attachment?.mimeType.startsWith('image/') ?? false);
+  bool get isVideo => !isMediaDeleted && (attachment?.mimeType.startsWith('video/') ?? false);
+  String? get mediaFileName => attachment?.fileName;
+  int? get mediaFileSize => attachment?.fileSize;
   String get keyFingerprint => entity.keyFingerprint;
   bool get isMe => entity.senderId == currentUserId;
   List<String> get readBy => entity.readBy;
   bool get isRead => entity.readBy.any((String id) => id != entity.senderId);
   List<MessageReactionGroupEntity> get reactions => entity.reactions;
   bool get hasReactions => entity.reactions.isNotEmpty;
-  MessageReplyEntity? get replyTo => entity.replyTo;
-  bool get hasReply => entity.replyTo != null;
+  MessageReplyEntity? get replyTo {
+    if (entity.replyTo != null) {
+      return entity.replyTo;
+    }
+    final String raw = entity.decryptedContent;
+    if (raw.startsWith('{') && raw.contains('"reply_to"')) {
+      try {
+        final dynamic decoded = jsonDecode(raw);
+        if (decoded is Map && decoded.containsKey('reply_to')) {
+          final dynamic rawReply = decoded['reply_to'];
+          if (rawReply is Map) {
+            return MessageReplyEntity.fromJson(Map<String, dynamic>.from(rawReply));
+          }
+        }
+      } on Exception {
+        // Ignorer si le format n'est pas un JSON valide
+      }
+    }
+    return null;
+  }
+
+  bool get hasReply => replyTo != null;
   String get createdAt => timeago.format(DateTime.parse(entity.createdAt), locale: _locale);
   String get hourTime => DateFormat('HH:mm', _locale).format(DateTime.parse(entity.createdAt).toLocal());
 
   String get replyPreviewText {
     if (content.isNotEmpty) {
       return content;
+    }
+    if (isMediaDeleted) {
+      return '🗑️ Média supprimé';
     }
     if (isImage) {
       return '📷 Photo';

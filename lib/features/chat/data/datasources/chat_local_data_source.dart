@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
@@ -28,6 +29,7 @@ abstract class ChatLocalDataSource {
   Future<void> saveReactions(List<Map<String, dynamic>> reactionRows);
   Future<List<Map<String, dynamic>>> getRoomReactions({required String roomId});
   Stream<List<Map<String, dynamic>>> watchRoomReactions({required String roomId});
+  Future<void> markMessageMediaAsDeleted({required String messageId});
 }
 
 class ChatLocalDataSourceImpl extends ChatLocalDataSource {
@@ -35,11 +37,53 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
 
   final AppDatabase database;
 
+  ({String text, EncryptedMediaAttachment? attachment, MessageReplyEntity? replyTo}) _extractPayload({
+    required String rawContent,
+    EncryptedMediaAttachment? existingAttachment,
+    MessageReplyEntity? existingReplyTo,
+  }) {
+    if (rawContent.startsWith('{') && rawContent.contains('"text"')) {
+      try {
+        final dynamic decoded = jsonDecode(rawContent);
+        if (decoded is Map) {
+          final String text = (decoded['text'] as String?) ?? '';
+          EncryptedMediaAttachment? attachment = existingAttachment;
+          MessageReplyEntity? replyTo = existingReplyTo;
+
+          if (attachment == null && decoded.containsKey('attachment')) {
+            final dynamic rawAttachment = decoded['attachment'];
+            if (rawAttachment is Map) {
+              attachment = EncryptedMediaAttachment.fromJson(Map<String, dynamic>.from(rawAttachment));
+            }
+          }
+
+          if (replyTo == null && decoded.containsKey('reply_to')) {
+            final dynamic rawReply = decoded['reply_to'];
+            if (rawReply is Map) {
+              replyTo = MessageReplyEntity.fromJson(Map<String, dynamic>.from(rawReply));
+            }
+          }
+
+          return (text: text, attachment: attachment, replyTo: replyTo);
+        }
+      } on Exception {
+        // Ignorer si le format n'est pas un JSON valide
+      }
+    }
+    return (text: rawContent, attachment: existingAttachment, replyTo: existingReplyTo);
+  }
+
   @override
   Future<void> saveMessage(MessageEntity message) async {
-    final String? attachmentJson = message.attachment != null ? jsonEncode(message.attachment!.toJson()) : null;
+    final ({EncryptedMediaAttachment? attachment, MessageReplyEntity? replyTo, String text}) extracted = _extractPayload(
+      rawContent: message.decryptedContent,
+      existingAttachment: message.attachment,
+      existingReplyTo: message.replyTo,
+    );
+
+    final String? attachmentJson = extracted.attachment != null ? jsonEncode(extracted.attachment!.toJson()) : null;
     final String? readByJson = message.readBy.isNotEmpty ? jsonEncode(message.readBy) : null;
-    final String? replyToJson = message.replyTo != null ? jsonEncode(message.replyTo!.toJson()) : null;
+    final String? replyToJson = extracted.replyTo != null ? jsonEncode(extracted.replyTo!.toJson()) : null;
 
     await database
         .into(database.localMessages)
@@ -48,7 +92,7 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
             id: message.id,
             roomId: message.roomId,
             senderId: message.senderId,
-            decryptedContent: message.decryptedContent,
+            decryptedContent: extracted.text,
             keyFingerprint: message.keyFingerprint,
             mediaUrl: Value<String?>(message.mediaUrl),
             attachmentJson: Value<String?>(attachmentJson),
@@ -68,15 +112,21 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
         database.localMessages,
         messages.map(
           (MessageEntity message) {
-            final String? attachmentJson = message.attachment != null ? jsonEncode(message.attachment!.toJson()) : null;
+            final ({EncryptedMediaAttachment? attachment, MessageReplyEntity? replyTo, String text}) extracted = _extractPayload(
+              rawContent: message.decryptedContent,
+              existingAttachment: message.attachment,
+              existingReplyTo: message.replyTo,
+            );
+
+            final String? attachmentJson = extracted.attachment != null ? jsonEncode(extracted.attachment!.toJson()) : null;
             final String? readByJson = message.readBy.isNotEmpty ? jsonEncode(message.readBy) : null;
-            final String? replyToJson = message.replyTo != null ? jsonEncode(message.replyTo!.toJson()) : null;
+            final String? replyToJson = extracted.replyTo != null ? jsonEncode(extracted.replyTo!.toJson()) : null;
 
             return LocalMessagesCompanion.insert(
               id: message.id,
               roomId: message.roomId,
               senderId: message.senderId,
-              decryptedContent: message.decryptedContent,
+              decryptedContent: extracted.text,
               keyFingerprint: message.keyFingerprint,
               mediaUrl: Value<String?>(message.mediaUrl),
               attachmentJson: Value<String?>(attachmentJson),
@@ -285,13 +335,35 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
     });
   }
 
+  @override
+  Future<void> markMessageMediaAsDeleted({required String messageId}) async {
+    final SimpleSelectStatement<$LocalMessagesTable, LocalMessage> query = database.select(database.localMessages)
+      ..where(($LocalMessagesTable tbl) => tbl.id.equals(messageId));
+    final LocalMessage? row = await query.getSingleOrNull();
+    if (row == null || row.attachmentJson == null || row.attachmentJson!.isEmpty) {
+      return;
+    }
+
+    try {
+      final dynamic decoded = jsonDecode(row.attachmentJson!);
+      if (decoded is Map<String, dynamic>) {
+        final Map<String, dynamic> updatedMap = Map<String, dynamic>.from(decoded)..['is_deleted'] = true;
+        await (database.update(database.localMessages)..where(($LocalMessagesTable tbl) => tbl.id.equals(messageId))).write(
+          LocalMessagesCompanion(
+            attachmentJson: Value<String?>(jsonEncode(updatedMap)),
+          ),
+        );
+      }
+    } on Exception catch (_) {}
+  }
+
   MessageEntity _toEntity(LocalMessage row) {
     EncryptedMediaAttachment? attachment;
     if (row.attachmentJson != null && row.attachmentJson!.isNotEmpty) {
       try {
         final dynamic decoded = jsonDecode(row.attachmentJson!);
-        if (decoded is Map<String, dynamic>) {
-          attachment = EncryptedMediaAttachment.fromJson(decoded);
+        if (decoded is Map) {
+          attachment = EncryptedMediaAttachment.fromJson(Map<String, dynamic>.from(decoded));
         }
       } on Exception {
         attachment = null;
@@ -314,27 +386,47 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
     if (row.replyToJson != null && row.replyToJson!.isNotEmpty) {
       try {
         final dynamic decoded = jsonDecode(row.replyToJson!);
-        if (decoded is Map<String, dynamic>) {
-          replyTo = MessageReplyEntity.fromJson(decoded);
+        if (decoded is Map) {
+          replyTo = MessageReplyEntity.fromJson(Map<String, dynamic>.from(decoded));
         }
       } on Exception {
         replyTo = null;
       }
     }
 
+    final ({EncryptedMediaAttachment? attachment, MessageReplyEntity? replyTo, String text}) extracted = _extractPayload(
+      rawContent: row.decryptedContent,
+      existingAttachment: attachment,
+      existingReplyTo: replyTo,
+    );
+
+    if (extracted.text != row.decryptedContent || extracted.attachment != attachment || extracted.replyTo != replyTo) {
+      final String? newAttachmentJson = extracted.attachment != null ? jsonEncode(extracted.attachment!.toJson()) : null;
+      final String? newReplyToJson = extracted.replyTo != null ? jsonEncode(extracted.replyTo!.toJson()) : null;
+      unawaited(
+        (database.update(database.localMessages)..where(($LocalMessagesTable tbl) => tbl.id.equals(row.id))).write(
+          LocalMessagesCompanion(
+            decryptedContent: Value<String>(extracted.text),
+            attachmentJson: Value<String?>(newAttachmentJson),
+            replyToJson: Value<String?>(newReplyToJson),
+          ),
+        ),
+      );
+    }
+
     return MessageEntity(
       id: row.id,
       roomId: row.roomId,
       senderId: row.senderId,
-      decryptedContent: row.decryptedContent,
+      decryptedContent: extracted.text,
       keyFingerprint: row.keyFingerprint,
       createdAt: row.createdAt,
       senderUsername: row.senderUsername,
       senderAvatarUrl: row.senderAvatarUrl,
       mediaUrl: row.mediaUrl,
-      attachment: attachment,
+      attachment: extracted.attachment,
       readBy: readBy,
-      replyTo: replyTo,
+      replyTo: extracted.replyTo,
     );
   }
 }
