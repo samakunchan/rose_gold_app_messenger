@@ -82,6 +82,19 @@ class MediaRepositoryImpl extends MediaRepository {
   }
 
   @override
+  Future<Either<Failure, void>> deletePublicAvatar({String? customPrefix}) async {
+    try {
+      await storageDataSource.deletePublicAvatar(customPrefix: customPrefix);
+      return const Right<Failure, void>(null);
+    } on Exception catch (e, stack) {
+      if (kDebugMode) {
+        print('Erreur deletePublicAvatar: $e\n$stack');
+      }
+      return const Left<Failure, void>(ServerFailure());
+    }
+  }
+
+  @override
   Future<Either<Failure, void>> saveImageToGallery({
     required Uint8List bytes,
     String? fileName,
