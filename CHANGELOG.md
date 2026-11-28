@@ -1,5 +1,35 @@
 # CHANGELOG rose_gold_app_messenger
 
+## 🚀 0.12.0 - 28/11/2026
+
+### Added
+
+- Added message reply feature with stacked reply preview bubble (`ChatReplyPreviewBubble`), reply banner (`ChatReplyBanner`), and self-reply display handling.
+- Added on-demand media deletion for message owners (`DeleteMessageMediaUseCase`, `ChatDeleteMediaDialog`, `ChatMediaDeletedPlaceholder`) with Supabase Storage purge, Realtime `media_deleted` broadcast, and personalized placeholders ("Vous avez supprimé votre média" / "Média supprimé par son propriétaire").
+- Added saving images and videos to the device personal photo library via `gal` (`MediaGalleryDataSource`, `SaveImageToGalleryUseCase`, `SaveVideoToGalleryUseCase`, `ChatSaveImageButton`) with native iOS, macOS, and Android permissions/entitlements.
+- Added room media gallery screen (`ChatRoomMediaGalleryScreen`) with "Tous les médias" and "Mes médias" tabs, multi-selection mode, batch download, and owner-only batch deletion.
+- Added dynamic localized date separator headers in chat (`ChatDateSeparator` using `AppLocalizations`, `timeago`, and `intl`: Today, Yesterday, 2–7 days ago, full localized date beyond 7 days).
+- Added owner-only room pinned message feature (`PinnedMessageEntity`, nullable `pinned_message JSONB` on `public.rooms`, `set_room_pinned_message` RPC, `ChatPinnedMessageBanner`, detail & confirmation dialogs, Realtime sync).
+- Added local-only clear chat feature (`ClearRoomHistoryUseCase`, `ChatClearRoomDialog`, per-room `chat_cleared_timestamps` cutoff preventing re-ingestion of cleared messages).
+- Added encrypted local disk media cache (`ChatMediaCacheDataSource` with `path_provider`) and ephemeral media tracking (`public.ephemeral_media` + `acknowledge_media_download` RPC) to automatically purge Storage files once all active room members have downloaded them.
+- Added E2EE message editing and deletion for message owners (`EditMessageUseCase`, `DeleteMessageUseCase`, `ChatEditMessageDialog`, `ChatDeleteMessageDialog`, `public.message_mutations` ephemeral queue, "· modifié" indicator, and personalized deletion placeholders with strict local-existence guard to prevent ghost bubbles).
+- Added unit and widget tests for gallery saving, room media gallery action bar, date grouping, pinned messages, local encrypted media cache, local room clearing, and local message mutations.
+
+### Changed
+
+- Grouped `ChatAppBar` actions into a single `PopupMenuButton` containing Search, Room Media Gallery, E2EE Security, and Clear Chat.
+- Updated `ChatMessageBubble` to display full `dd/MM/yyyy HH:mm` timestamp next to the sender username and removed the duplicate bottom time label.
+- Upgraded Drift database schema to version 4 (`replyToJson`) and version 5 (`isEdited`, `isDeleted`).
+- Updated `schema.sql` with `pinned_message`, `ephemeral_media`, `message_mutations`, `acknowledge_media_download`, `update_in_transit_message`, `acknowledge_room_message_mutations`, `set_room_pinned_message`, and `cleanup_ephemeral_chat_data` TTL cleanup.
+
+### Fixed
+
+- Fixed `BorderRadius` assertion error in `ChatReplyPreviewBubble` when using non-uniform border colors.
+- Fixed self-reply username showing "Moi" on all peers' screens by resolving display labels dynamically in UI.
+- Fixed raw JSON payload appearing on macOS when reading or replying to cached messages by sanitizing payloads in `ChatLocalDataSource`, `MessageViewModel`, `MessageReplyEntity`, and `ChatReplyPreviewBubble`.
+
+---
+
 ## 🚀 0.11.0 - 04/11/2026
 
 ### Added
