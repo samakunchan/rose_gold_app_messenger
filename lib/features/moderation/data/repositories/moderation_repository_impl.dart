@@ -84,6 +84,7 @@ class ModerationRepositoryImpl implements ModerationRepository {
         roomId: params.roomId,
         messageId: params.messageId,
         reason: params.reason,
+        reportedContent: params.reportedContent,
         details: params.details,
         blockUser: params.blockUser,
       );

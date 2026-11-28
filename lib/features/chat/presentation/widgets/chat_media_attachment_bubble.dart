@@ -3,7 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/encrypted_media_attachment.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/signals/chat_signals.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/view_models/message_view_model.dart';
+import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_delete_media_dialog.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_full_screen_image_viewer.dart';
+import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_media_deleted_placeholder.dart';
+import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_save_image_button.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
 import 'package:rose_gold_app_messenger/themes/themes_all_export.dart';
 
@@ -29,11 +32,15 @@ class ChatMediaAttachmentBubble extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    if (message.isMediaDeleted) {
+      return ChatMediaDeletedPlaceholder(isMe: message.isMe);
+    }
+
     final ThemeData theme = Theme.of(context);
     final ChatSignals signals = kGetIt<ChatSignals>();
 
     return FutureBuilder<Uint8List?>(
-      future: signals.getOrDownloadMedia(attachment),
+      future: signals.getOrDownloadMedia(attachment, messageId: message.id),
       builder: (BuildContext context, AsyncSnapshot<Uint8List?> snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Container(
@@ -60,41 +67,60 @@ class ChatMediaAttachmentBubble extends StatelessWidget {
 
         final Uint8List? bytes = snapshot.data;
         if (bytes == null || snapshot.hasError) {
-          return Container(
-            width: 200,
-            padding: .all(AppSpacing.spaceSm.value),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.errorContainer.withValues(alpha: 0.5),
-              borderRadius: .circular(AppRadius.card.value),
-            ),
-            child: Row(
-              children: <Widget>[
-                Icon(Icons.broken_image_rounded, color: theme.colorScheme.error, size: 24),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Média indisponible',
-                    style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.error),
-                  ),
-                ),
-              ],
-            ),
-          );
+          return ChatMediaDeletedPlaceholder(isMe: message.isMe);
         }
 
         if (message.isImage) {
-          return GestureDetector(
-            onTap: () => ChatFullScreenImageViewer.show(context, imageBytes: bytes, title: attachment.fileName),
-            child: ClipRRect(
-              borderRadius: .circular(AppRadius.card.value),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxHeight: 240,
-                  maxWidth: 260,
+          return Stack(
+            children: <Widget>[
+              GestureDetector(
+                onTap: () => ChatFullScreenImageViewer.show(context, imageBytes: bytes, title: attachment.fileName),
+                child: ClipRRect(
+                  borderRadius: .circular(AppRadius.card.value),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxHeight: 240,
+                      maxWidth: 260,
+                    ),
+                    child: Image.memory(bytes, fit: .cover),
+                  ),
                 ),
-                child: Image.memory(bytes, fit: .cover),
               ),
-            ),
+              Positioned(
+                top: 6,
+                right: 6,
+                child: Row(
+                  mainAxisSize: .min,
+                  spacing: 6,
+                  children: <Widget>[
+                    ChatSaveImageButton(
+                      imageBytes: bytes,
+                      fileName: attachment.fileName,
+                    ),
+                    if (message.isMe)
+                      Tooltip(
+                        message: 'Supprimer le média',
+                        child: Material(
+                          color: Colors.black.withValues(alpha: 0.55),
+                          shape: const CircleBorder(),
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () => ChatDeleteMediaDialog.show(context, message: message),
+                            child: const Padding(
+                              padding: .all(6),
+                              child: Icon(
+                                Icons.delete_outline_rounded,
+                                size: 18,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           );
         }
 
@@ -135,6 +161,13 @@ class ChatMediaAttachmentBubble extends StatelessWidget {
                   ],
                 ),
               ),
+              if (message.isMe)
+                IconButton(
+                  icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                  color: theme.colorScheme.error,
+                  tooltip: 'Supprimer le média',
+                  onPressed: () => ChatDeleteMediaDialog.show(context, message: message),
+                ),
             ],
           ),
         );

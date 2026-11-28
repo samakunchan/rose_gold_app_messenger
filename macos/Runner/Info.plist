@@ -41,5 +41,9 @@
             </array>
         </dict>
     </array>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Autorisez l'accès à votre photothèque pour enregistrer les images dans votre bibliothèque personnelle.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Autorisez l'accès à votre photothèque pour sélectionner et enregistrer vos médias.</string>
 </dict>
 </plist>

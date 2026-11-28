@@ -8,6 +8,7 @@ class EncryptedMediaAttachment extends Equatable {
     required this.fileName,
     required this.fileSize,
     required this.mimeType,
+    this.isDeleted = false,
   });
 
   factory fromJson(Map<String, dynamic> json) {
@@ -18,6 +19,7 @@ class EncryptedMediaAttachment extends Equatable {
       fileName: json['file_name'] as String,
       fileSize: (json['file_size'] as num).toInt(),
       mimeType: json['mime_type'] as String,
+      isDeleted: (json['is_deleted'] as bool?) ?? false,
     );
   }
 
@@ -27,6 +29,27 @@ class EncryptedMediaAttachment extends Equatable {
   final String fileName;
   final int fileSize;
   final String mimeType;
+  final bool isDeleted;
+
+  EncryptedMediaAttachment copyWith({
+    String? storagePath,
+    String? fileKeyBase64,
+    String? nonceBase64,
+    String? fileName,
+    int? fileSize,
+    String? mimeType,
+    bool? isDeleted,
+  }) {
+    return EncryptedMediaAttachment(
+      storagePath: storagePath ?? this.storagePath,
+      fileKeyBase64: fileKeyBase64 ?? this.fileKeyBase64,
+      nonceBase64: nonceBase64 ?? this.nonceBase64,
+      fileName: fileName ?? this.fileName,
+      fileSize: fileSize ?? this.fileSize,
+      mimeType: mimeType ?? this.mimeType,
+      isDeleted: isDeleted ?? this.isDeleted,
+    );
+  }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'storage_path': storagePath,
@@ -35,6 +58,7 @@ class EncryptedMediaAttachment extends Equatable {
     'file_name': fileName,
     'file_size': fileSize,
     'mime_type': mimeType,
+    'is_deleted': isDeleted,
   };
 
   @override
@@ -45,5 +69,6 @@ class EncryptedMediaAttachment extends Equatable {
     fileName,
     fileSize,
     mimeType,
+    isDeleted,
   ];
 }

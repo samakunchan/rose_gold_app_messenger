@@ -14,4 +14,10 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get appTitle => 'Rose Gold App Messenger';
+
+  @override
+  String get chatDateToday => 'Aujourd\'hui';
+
+  @override
+  String get chatDateYesterday => 'Hier';
 }

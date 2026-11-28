@@ -5,6 +5,7 @@ import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_media_attachment_bubble.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_message_content_text.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_reactions_row.dart';
+import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_reply_preview_bubble.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
 import 'package:rose_gold_app_messenger/features/moderation/presentation/signals/moderation_signals.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/widgets/monogram_user.dart';
@@ -67,7 +68,7 @@ class ChatMessageBubble extends StatelessWidget {
               if (!isMe) MonogramUser(username: message.senderUsername, avatarUrl: message.senderAvatarUrl, size: 34),
               Flexible(
                 child: GestureDetector(
-                  onLongPress: () => chatSignals.toggleSelectedMessage(message.id),
+                  onLongPress: message.isDeleted ? null : () => chatSignals.toggleSelectedMessage(message.id),
                   onTap: isSelected ? chatSignals.clearSelectedMessage : null,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.82),
@@ -75,6 +76,13 @@ class ChatMessageBubble extends StatelessWidget {
                       crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: <Widget>[
+                        if (message.hasReply && !message.isDeleted)
+                          ChatReplyPreviewBubble(
+                            reply: message.replyTo!,
+                            isMe: isMe,
+                            currentUserId: message.currentUserId,
+                            messageSenderId: message.senderId,
+                          ),
                         AnimatedContainer(
                           duration: const Duration(milliseconds: 180),
                           curve: Curves.easeOut,
@@ -95,9 +103,17 @@ class ChatMessageBubble extends StatelessWidget {
                                     style: theme.textTheme.labelMedium?.copyWith(color: usernameColor, fontWeight: .bold),
                                   ),
                                   Text(
-                                    '- ${message.createdAt}',
+                                    message.fullDateTime,
                                     style: theme.textTheme.labelSmall?.copyWith(color: textColor.withValues(alpha: 0.7)),
                                   ),
+                                  if (message.isEdited && !message.isDeleted)
+                                    Text(
+                                      '· modifié',
+                                      style: theme.textTheme.labelSmall?.copyWith(
+                                        color: textColor.withValues(alpha: 0.7),
+                                        fontStyle: .italic,
+                                      ),
+                                    ),
                                   if (isSenderBlocked && isRevealed) ...<Widget>[
                                     const SizedBox(width: 4),
                                     InkWell(
@@ -129,48 +145,62 @@ class ChatMessageBubble extends StatelessWidget {
                                 ],
                               ),
 
-                              /// Si c'est une image
-                              if (message.hasMedia) ChatMediaAttachmentBubble(message: message),
-
-                              /// Si c'est un message
-                              if (message.content.isNotEmpty)
-                                Container(
-                                  padding: isSelected
-                                      ? .symmetric(horizontal: AppSpacing.spaceXs.value, vertical: AppSpacing.space2xs.value)
-                                      : .zero,
-                                  decoration: isSelected
-                                      ? (isMe
-                                            ? chatTheme.selectedOutgoingTextHighlightDecoration
-                                            : chatTheme.selectedIncomingTextHighlightDecoration)
-                                      : null,
-                                  child: ChatMessageContentText(
-                                    content: message.content,
-                                    baseStyle: theme.textTheme.bodyMedium?.copyWith(
-                                      color: textColor,
-                                      fontWeight: isSelected ? .w600 : null,
-                                    ),
-                                  ),
-                                ),
-                              Row(
-                                mainAxisSize: .min,
-                                spacing: AppSpacing.spaceXs.value,
-                                children: <Widget>[
-                                  Text(
-                                    message.hourTime,
-                                    style: theme.textTheme.labelSmall?.copyWith(color: textColor.withValues(alpha: 0.7)),
-                                  ),
-                                  if (isMe)
+                              /// Message supprimé par son propriétaire
+                              if (message.isDeleted)
+                                Row(
+                                  mainAxisSize: .min,
+                                  spacing: AppSpacing.spaceXs.value + 2,
+                                  children: <Widget>[
                                     Icon(
-                                      message.isRead ? Icons.done_all : Icons.done,
-                                      size: 14,
-                                      color: textColor.withValues(alpha: message.isRead ? 1.0 : 0.7),
+                                      Icons.block_rounded,
+                                      size: 15,
+                                      color: textColor.withValues(alpha: 0.75),
                                     ),
-                                ],
-                              ),
+                                    Flexible(
+                                      child: Text(
+                                        isMe ? 'Vous avez supprimé votre message' : 'Message supprimé par son propriétaire',
+                                        style: theme.textTheme.bodySmall?.copyWith(
+                                          color: textColor.withValues(alpha: 0.8),
+                                          fontStyle: .italic,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              else ...<Widget>[
+                                /// Si c'est une image
+                                if (message.hasMedia) ChatMediaAttachmentBubble(message: message),
+
+                                /// Si c'est un message
+                                if (message.content.isNotEmpty)
+                                  Container(
+                                    padding: isSelected
+                                        ? .symmetric(horizontal: AppSpacing.spaceXs.value, vertical: AppSpacing.space2xs.value)
+                                        : .zero,
+                                    decoration: isSelected
+                                        ? (isMe
+                                              ? chatTheme.selectedOutgoingTextHighlightDecoration
+                                              : chatTheme.selectedIncomingTextHighlightDecoration)
+                                        : null,
+                                    child: ChatMessageContentText(
+                                      content: message.content,
+                                      baseStyle: theme.textTheme.bodyMedium?.copyWith(
+                                        color: textColor,
+                                        fontWeight: isSelected ? .w600 : null,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                              if (isMe && !message.isDeleted)
+                                Icon(
+                                  message.isRead ? Icons.done_all : Icons.done,
+                                  size: 14,
+                                  color: textColor.withValues(alpha: message.isRead ? 1.0 : 0.7),
+                                ),
                             ],
                           ),
                         ),
-                        if (message.hasReactions) ChatReactionsRow(message: message),
+                        if (message.hasReactions && !message.isDeleted) ChatReactionsRow(message: message),
                       ],
                     ),
                   ),
