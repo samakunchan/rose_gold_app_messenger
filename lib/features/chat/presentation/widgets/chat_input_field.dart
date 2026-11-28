@@ -4,8 +4,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/signals/chat_signals.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/utils/emoji_catalog.dart';
+import 'package:rose_gold_app_messenger/features/chat/presentation/view_models/message_view_model.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_emoji_autocomplete_popup.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_input_emoji_picker_bottom_sheet.dart';
+import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_reply_banner.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
 import 'package:rose_gold_app_messenger/features/media/domain/entities/picked_media.dart';
 import 'package:rose_gold_app_messenger/features/media/presentation/widgets/app_media_picker_bottom_sheet.dart';
@@ -33,11 +35,23 @@ class _ChatInputFieldState extends State<ChatInputField> {
   late final FocusNode _focusNode = FocusNode(onKeyEvent: _handleKeyEvent);
   List<EmojiData> _autocompleteSuggestions = <EmojiData>[];
   int _colonStartIndex = -1;
+  VoidCallback? _replyDispose;
+
+  @override
+  void initState() {
+    super.initState();
+    _replyDispose = kGetIt<ChatSignals>().replyingToMessage.subscribe((MessageViewModel? replying) {
+      if (replying != null && mounted) {
+        _focusNode.requestFocus();
+      }
+    });
+  }
 
   KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
     if (event is KeyDownEvent && (event.logicalKey == .enter || event.logicalKey == .numpadEnter) && !HardwareKeyboard.instance.isShiftPressed) {
       if (_autocompleteSuggestions.isNotEmpty) {
         _applyEmojiFromAutocomplete(_autocompleteSuggestions.first);
+
         return .handled;
       }
       unawaited(_handleSend());
@@ -48,6 +62,7 @@ class _ChatInputFieldState extends State<ChatInputField> {
 
   @override
   void dispose() {
+    _replyDispose?.call();
     _focusNode.dispose();
     _controller.dispose();
     super.dispose();
@@ -234,6 +249,7 @@ class _ChatInputFieldState extends State<ChatInputField> {
                 suggestions: _autocompleteSuggestions,
                 onSelectEmoji: _applyEmojiFromAutocomplete,
               ),
+            const ChatReplyBanner(),
             Container(
               padding: .only(
                 left: AppSpacing.spaceSm.value,

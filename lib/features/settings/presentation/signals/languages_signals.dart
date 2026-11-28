@@ -9,10 +9,7 @@ import 'package:rose_gold_app_messenger/features/settings/presentation/view_mode
 import 'package:signals_flutter/signals_flutter.dart';
 
 class LanguagesSignals {
-  new({
-    required this.changeLanguageUseCase,
-    required this.languagesRepository,
-  }) {
+  new({required this.changeLanguageUseCase, required this.languagesRepository}) {
     final LanguagesViewModel saved = LanguagesViewModel(languagesRepository.getSavedLanguage());
     code.value = saved.languageCode;
     languageLabel.value = saved.label;
@@ -24,9 +21,7 @@ class LanguagesSignals {
   final Signal<String> code = Signal<String>('fr');
 
   Future<void> changeLangues({required String languageCode}) async {
-    final Either<Failure, LanguageEntity> result = await changeLanguageUseCase(
-      LanguageParams(languageCode: languageCode),
-    );
+    final Either<Failure, LanguageEntity> result = await changeLanguageUseCase(LanguageParams(languageCode: languageCode));
 
     await result.fold(
       ifLeft: (Failure failure) async {

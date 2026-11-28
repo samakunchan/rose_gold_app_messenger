@@ -1,4 +1,6 @@
 {
   "helloWorld": "Bonjour le monde!",
-  "appTitle": "Rose Gold App Messenger"
+  "appTitle": "Rose Gold App Messenger",
+  "chatDateToday": "Aujourd'hui",
+  "chatDateYesterday": "Hier"
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_save_image_button.dart';
 
 class ChatFullScreenImageViewer extends StatelessWidget {
   const new({required this.imageBytes, required this.title, super.key});
@@ -27,6 +28,15 @@ class ChatFullScreenImageViewer extends StatelessWidget {
           icon: const Icon(Icons.arrow_back_ios_new_rounded),
           onPressed: () => Navigator.of(context).pop(),
         ),
+        actions: <Widget>[
+          Padding(
+            padding: const .only(right: 12),
+            child: ChatSaveImageButton(
+              imageBytes: imageBytes,
+              fileName: title,
+            ),
+          ),
+        ],
       ),
       body: Center(
         child: InteractiveViewer(

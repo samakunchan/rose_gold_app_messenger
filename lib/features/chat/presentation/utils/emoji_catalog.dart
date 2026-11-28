@@ -269,7 +269,7 @@ class EmojiData {
   }
 
   static List<EmojiData> search(String query) {
-    final String clean = query.trim().toLowerCase().replaceAll(RegExp(r'^:'), '');
+    final String clean = query.trim().toLowerCase().replaceAll(RegExp('^:'), '');
     if (clean.isEmpty) {
       return catalog.take(8).toList();
     }

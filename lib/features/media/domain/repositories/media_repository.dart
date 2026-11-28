@@ -13,4 +13,12 @@ abstract class MediaRepository {
     String? mimeType,
     String? customPrefix,
   });
+  Future<Either<Failure, void>> saveImageToGallery({
+    required Uint8List bytes,
+    String? fileName,
+  });
+  Future<Either<Failure, void>> saveVideoToGallery({
+    required Uint8List bytes,
+    String? fileName,
+  });
 }

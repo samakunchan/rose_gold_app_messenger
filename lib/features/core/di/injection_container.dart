@@ -31,6 +31,7 @@ Future<void> initDI() async {
         'local_font_size',
         'local_font_family',
         'local_language',
+        'chat_cleared_timestamps',
       },
     ),
   );
