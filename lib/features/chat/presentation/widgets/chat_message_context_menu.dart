@@ -6,6 +6,8 @@ import 'package:rose_gold_app_messenger/features/chat/presentation/signals/chat_
 import 'package:rose_gold_app_messenger/features/chat/presentation/view_models/message_view_model.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_context_menu_action_button.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_delete_media_dialog.dart';
+import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_delete_message_dialog.dart';
+import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_edit_message_dialog.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_pin_message_confirm_dialog.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_quick_reaction_bar.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
@@ -70,6 +72,25 @@ class ChatMessageContextMenu extends StatelessWidget {
                                 label: 'Répondre',
                                 onTap: () => chatSignals.setReplyTo(selectedMessage),
                               ),
+                              if (selectedMessage.isMe && !selectedMessage.isDeleted && selectedMessage.content.isNotEmpty)
+                                ChatContextMenuActionButton(
+                                  icon: Icons.edit_outlined,
+                                  label: 'Éditer',
+                                  onTap: () async {
+                                    chatSignals.clearSelectedMessage();
+                                    await ChatEditMessageDialog.show(context, message: selectedMessage);
+                                  },
+                                ),
+                              if (selectedMessage.isMe && !selectedMessage.isDeleted)
+                                ChatContextMenuActionButton(
+                                  icon: Icons.delete_outline_rounded,
+                                  label: 'Supprimer',
+                                  isDestructive: true,
+                                  onTap: () async {
+                                    chatSignals.clearSelectedMessage();
+                                    await ChatDeleteMessageDialog.show(context, message: selectedMessage);
+                                  },
+                                ),
                               if (chatSignals.isCurrentUserRoomOwner.value)
                                 ChatContextMenuActionButton(
                                   icon: chatSignals.pinnedMessage.value?.messageId == selectedMessage.id

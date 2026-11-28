@@ -9,9 +9,12 @@ import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_re
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/pinned_message_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/clear_room_history_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/delete_message_media_use_case.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/delete_message_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/download_and_decrypt_media_use_case.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/edit_message_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_chat_messages_stream_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_passphrase_use_case.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_room_message_mutations_stream_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_room_pin_info_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/get_room_reactions_stream_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/initialize_e2ee_keys_use_case.dart';
@@ -23,6 +26,7 @@ import 'package:rose_gold_app_messenger/features/chat/domain/usecases/regenerate
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/search_messages_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/send_encrypted_message_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/set_room_pinned_message_use_case.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/sync_room_message_mutations_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/toggle_message_reaction_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/update_passphrase_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/view_models/message_view_model.dart';
@@ -49,6 +53,10 @@ class ChatSignals {
     required this.getRoomPinInfoUseCase,
     required this.setRoomPinnedMessageUseCase,
     required this.clearRoomHistoryUseCase,
+    required this.editMessageUseCase,
+    required this.deleteMessageUseCase,
+    required this.getRoomMessageMutationsStreamUseCase,
+    required this.syncRoomMessageMutationsUseCase,
     required this.supabaseClient,
   });
 
@@ -69,6 +77,10 @@ class ChatSignals {
   final GetRoomPinInfoUseCase getRoomPinInfoUseCase;
   final SetRoomPinnedMessageUseCase setRoomPinnedMessageUseCase;
   final ClearRoomHistoryUseCase clearRoomHistoryUseCase;
+  final EditMessageUseCase editMessageUseCase;
+  final DeleteMessageUseCase deleteMessageUseCase;
+  final GetRoomMessageMutationsStreamUseCase getRoomMessageMutationsStreamUseCase;
+  final SyncRoomMessageMutationsUseCase syncRoomMessageMutationsUseCase;
   final SupabaseClient supabaseClient;
 
   static const Duration _typingMaxDuration = Duration(minutes: 1);
@@ -100,6 +112,7 @@ class ChatSignals {
 
   StreamSubscription<Either<Failure, List<MessageEntity>>>? _messagesSubscription;
   StreamSubscription<List<Map<String, dynamic>>>? _reactionsSubscription;
+  StreamSubscription<List<Map<String, dynamic>>>? _mutationsSubscription;
   StreamSubscription<List<Map<String, dynamic>>>? _unreadMessagesSubscription;
   String? _unreadListenerUserId;
   RealtimeChannel? _typingChannel;
@@ -352,6 +365,7 @@ class ChatSignals {
   void subscribeToRoom({required String roomId, String? peerPublicKeyBase64}) {
     unawaited(_messagesSubscription?.cancel());
     unawaited(_reactionsSubscription?.cancel());
+    unawaited(_mutationsSubscription?.cancel());
     _rawEntities = <MessageEntity>[];
     _rawReactionRows = <Map<String, dynamic>>[];
     currentRoomId.value = roomId;
@@ -368,6 +382,10 @@ class ChatSignals {
     _reactionsSubscription = getRoomReactionsStreamUseCase(roomId: roomId).listen((List<Map<String, dynamic>> rows) {
       _rawReactionRows = rows;
       _rebuildMessagesWithReactions(currentUserId: currentUserId);
+    });
+
+    _mutationsSubscription = getRoomMessageMutationsStreamUseCase(roomId: roomId).listen((List<Map<String, dynamic>> rows) {
+      unawaited(syncRoomMessageMutationsUseCase(roomId: roomId, mutationRows: rows));
     });
 
     _messagesSubscription =
@@ -457,6 +475,8 @@ class ChatSignals {
         readBy: e.readBy,
         reactions: groups,
         replyTo: e.replyTo,
+        isEdited: e.isEdited,
+        isDeleted: e.isDeleted,
       );
 
       return MessageViewModel(enrichedEntity, currentUserId: currentUserId);
@@ -493,7 +513,12 @@ class ChatSignals {
               if (storagePath != null && storagePath.isNotEmpty) {
                 _decryptedMediaCache.remove(storagePath);
               }
-              unawaited(markLocalMediaAsDeletedUseCase(messageId: messageId));
+              unawaited(
+                markLocalMediaAsDeletedUseCase(
+                  messageId: messageId,
+                  storagePath: storagePath,
+                ),
+              );
             }
           },
         )
@@ -746,7 +771,12 @@ class ChatSignals {
     final Uint8List? decrypted = result.fold(
       ifLeft: (Failure failure) {
         if (failure is NotFoundFailure && messageId != null && messageId.isNotEmpty) {
-          unawaited(markLocalMediaAsDeletedUseCase(messageId: messageId));
+          unawaited(
+            markLocalMediaAsDeletedUseCase(
+              messageId: messageId,
+              storagePath: attachment.storagePath,
+            ),
+          );
         }
         if (kDebugMode) {
           print('Erreur téléchargement/déchiffrement média: ${failure.message}');
@@ -881,6 +911,54 @@ class ChatSignals {
     return false;
   }
 
+  Future<bool> editMessage({
+    required MessageViewModel message,
+    required String newPlainText,
+  }) async {
+    final String trimmed = newPlainText.trim();
+    if (!message.isMe || message.isDeleted || trimmed.isEmpty || trimmed == message.content) {
+      return false;
+    }
+
+    final Either<Failure, void> result = await editMessageUseCase(
+      roomId: message.roomId,
+      messageId: message.id,
+      newPlainText: trimmed,
+      keyFingerprint: message.keyFingerprint,
+      existingAttachment: message.attachment,
+      existingReplyTo: message.replyTo,
+    );
+
+    if (result.isRight) {
+      clearSelectedMessage();
+      return true;
+    }
+    return false;
+  }
+
+  Future<bool> deleteMessage(MessageViewModel message) async {
+    if (!message.isMe || message.isDeleted) {
+      return false;
+    }
+
+    final String? storagePath = message.attachment?.storagePath;
+    if (storagePath != null && storagePath.isNotEmpty) {
+      _decryptedMediaCache.remove(storagePath);
+    }
+
+    final Either<Failure, void> result = await deleteMessageUseCase(
+      roomId: message.roomId,
+      messageId: message.id,
+      storagePath: storagePath,
+    );
+
+    if (result.isRight) {
+      clearSelectedMessage();
+      return true;
+    }
+    return false;
+  }
+
   Future<void> search({required String query, String? roomId}) async {
     final String trimmed = query.trim();
     if (trimmed.isEmpty) {
@@ -925,6 +1003,8 @@ class ChatSignals {
     _messagesSubscription = null;
     await _reactionsSubscription?.cancel();
     _reactionsSubscription = null;
+    await _mutationsSubscription?.cancel();
+    _mutationsSubscription = null;
     currentRoomId.value = null;
     selectedMessageId.value = null;
     replyingToMessage.value = null;

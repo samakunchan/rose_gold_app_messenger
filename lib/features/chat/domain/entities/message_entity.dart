@@ -18,6 +18,8 @@ class MessageEntity extends Equatable {
     this.readBy = const <String>[],
     this.reactions = const <MessageReactionGroupEntity>[],
     this.replyTo,
+    this.isEdited = false,
+    this.isDeleted = false,
   });
 
   final String id;
@@ -33,6 +35,8 @@ class MessageEntity extends Equatable {
   final List<String> readBy;
   final List<MessageReactionGroupEntity> reactions;
   final MessageReplyEntity? replyTo;
+  final bool isEdited;
+  final bool isDeleted;
 
   @override
   List<Object?> get props => <Object?>[
@@ -49,5 +53,7 @@ class MessageEntity extends Equatable {
     readBy,
     reactions,
     replyTo,
+    isEdited,
+    isDeleted,
   ];
 }

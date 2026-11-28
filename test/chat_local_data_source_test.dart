@@ -84,4 +84,51 @@ void main() {
     expect(remainingRoom2.length, equals(1));
     expect(remainingRoom2.first.id, equals('m2'));
   });
+
+  test('editLocalMessage and markLocalMessageAsDeleted only mutate existing local messages', () async {
+    const MessageEntity msg = MessageEntity(
+      id: 'm_edit_1',
+      roomId: 'room_1',
+      senderId: 'alice',
+      decryptedContent: 'Texte initial',
+      keyFingerprint: 'fp1',
+      createdAt: '2026-11-27T09:00:00.000Z',
+    );
+    await dataSource.saveMessage(msg);
+
+    // 1. Édition d'un message absent en local -> ignorée (aucune bulle fantôme)
+    final bool unknownEdit = await dataSource.editLocalMessage(
+      messageId: 'unknown_id',
+      newDecryptedContent: 'Ne doit pas apparaître',
+    );
+    expect(unknownEdit, isFalse);
+    expect(await dataSource.getLocalMessageById(messageId: 'unknown_id'), isNull);
+
+    // 2. Édition d'un message présent en local -> contenu mis à jour + isEdited = true
+    final bool okEdit = await dataSource.editLocalMessage(
+      messageId: 'm_edit_1',
+      newDecryptedContent: 'Texte modifié',
+    );
+    expect(okEdit, isTrue);
+    final MessageEntity? edited = await dataSource.getLocalMessageById(messageId: 'm_edit_1');
+    expect(edited?.decryptedContent, equals('Texte modifié'));
+    expect(edited?.isEdited, isTrue);
+    expect(edited?.isDeleted, isFalse);
+
+    // 3. Suppression d'un message absent en local -> ignorée (aucune bulle supprimée fantôme)
+    final ({bool existed, String? storagePath}) unknownDelete = await dataSource.markLocalMessageAsDeleted(
+      messageId: 'unknown_id',
+    );
+    expect(unknownDelete.existed, isFalse);
+    expect(await dataSource.getLocalMessageById(messageId: 'unknown_id'), isNull);
+
+    // 4. Suppression d'un message présent en local -> isDeleted = true
+    final ({bool existed, String? storagePath}) okDelete = await dataSource.markLocalMessageAsDeleted(
+      messageId: 'm_edit_1',
+    );
+    expect(okDelete.existed, isTrue);
+    final MessageEntity? deleted = await dataSource.getLocalMessageById(messageId: 'm_edit_1');
+    expect(deleted?.isDeleted, isTrue);
+    expect(deleted?.decryptedContent, isEmpty);
+  });
 }

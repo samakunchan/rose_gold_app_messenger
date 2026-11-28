@@ -13,6 +13,8 @@ class LocalMessages extends Table {
   TextColumn get senderAvatarUrl => text().nullable()();
   TextColumn get readBy => text().nullable()();
   TextColumn get replyToJson => text().nullable()();
+  BoolColumn get isEdited => boolean().withDefault(const Constant<bool>(false))();
+  BoolColumn get isDeleted => boolean().withDefault(const Constant<bool>(false))();
 
   @override
   Set<Column<Object>>? get primaryKey => <Column<Object>>{id};

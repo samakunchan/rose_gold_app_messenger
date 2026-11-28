@@ -40,7 +40,7 @@ class ChatMediaDeletedPlaceholder extends StatelessWidget {
           ),
           Expanded(
             child: Text(
-              'Média supprimé par son propriétaire',
+              isMe ? 'Vous avez supprimé votre média' : 'Média supprimé par son propriétaire',
               style: theme.textTheme.bodySmall?.copyWith(
                 fontStyle: .italic,
                 color: textColor,

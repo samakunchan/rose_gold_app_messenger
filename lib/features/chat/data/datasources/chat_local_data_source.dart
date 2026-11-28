@@ -30,6 +30,9 @@ abstract class ChatLocalDataSource {
   Future<List<Map<String, dynamic>>> getRoomReactions({required String roomId});
   Stream<List<Map<String, dynamic>>> watchRoomReactions({required String roomId});
   Future<void> markMessageMediaAsDeleted({required String messageId});
+  Future<MessageEntity?> getLocalMessageById({required String messageId});
+  Future<bool> editLocalMessage({required String messageId, required String newDecryptedContent});
+  Future<({bool existed, String? storagePath})> markLocalMessageAsDeleted({required String messageId});
 }
 
 class ChatLocalDataSourceImpl extends ChatLocalDataSource {
@@ -101,6 +104,8 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
             senderAvatarUrl: Value<String?>(message.senderAvatarUrl),
             readBy: Value<String?>(readByJson),
             replyToJson: Value<String?>(replyToJson),
+            isEdited: Value<bool>(message.isEdited),
+            isDeleted: Value<bool>(message.isDeleted),
           ),
         );
   }
@@ -135,6 +140,8 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
               senderAvatarUrl: Value<String?>(message.senderAvatarUrl),
               readBy: Value<String?>(readByJson),
               replyToJson: Value<String?>(replyToJson),
+              isEdited: Value<bool>(message.isEdited),
+              isDeleted: Value<bool>(message.isDeleted),
             );
           },
         ),
@@ -427,6 +434,63 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
       attachment: extracted.attachment,
       readBy: readBy,
       replyTo: extracted.replyTo,
+      isEdited: row.isEdited,
+      isDeleted: row.isDeleted,
     );
+  }
+
+  @override
+  Future<MessageEntity?> getLocalMessageById({required String messageId}) async {
+    final LocalMessage? row = await (database.select(
+      database.localMessages,
+    )..where(($LocalMessagesTable tbl) => tbl.id.equals(messageId))).getSingleOrNull();
+    if (row == null) {
+      return null;
+    }
+    return _toEntity(row);
+  }
+
+  @override
+  Future<bool> editLocalMessage({required String messageId, required String newDecryptedContent}) async {
+    final LocalMessage? row = await (database.select(
+      database.localMessages,
+    )..where(($LocalMessagesTable tbl) => tbl.id.equals(messageId))).getSingleOrNull();
+    if (row == null || row.isDeleted) {
+      return false;
+    }
+
+    await (database.update(database.localMessages)..where(($LocalMessagesTable tbl) => tbl.id.equals(messageId))).write(
+      LocalMessagesCompanion(
+        decryptedContent: Value<String>(newDecryptedContent),
+        isEdited: const Value<bool>(true),
+      ),
+    );
+    return true;
+  }
+
+  @override
+  Future<({bool existed, String? storagePath})> markLocalMessageAsDeleted({required String messageId}) async {
+    final LocalMessage? row = await (database.select(
+      database.localMessages,
+    )..where(($LocalMessagesTable tbl) => tbl.id.equals(messageId))).getSingleOrNull();
+    if (row == null) {
+      return (existed: false, storagePath: null);
+    }
+
+    final MessageEntity existing = _toEntity(row);
+    final String? storagePath = existing.attachment?.storagePath;
+
+    await (database.update(database.localMessages)..where(($LocalMessagesTable tbl) => tbl.id.equals(messageId))).write(
+      const LocalMessagesCompanion(
+        decryptedContent: Value<String>(''),
+        isDeleted: Value<bool>(true),
+        isEdited: Value<bool>(false),
+        attachmentJson: Value<String?>(null),
+        replyToJson: Value<String?>(null),
+      ),
+    );
+    await (database.delete(database.localReactions)..where(($LocalReactionsTable tbl) => tbl.messageId.equals(messageId))).go();
+
+    return (existed: true, storagePath: storagePath);
   }
 }

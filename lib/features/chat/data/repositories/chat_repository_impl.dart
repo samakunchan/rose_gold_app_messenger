@@ -6,6 +6,7 @@ import 'package:dart_either/dart_either.dart';
 import 'package:flutter/foundation.dart';
 import 'package:rose_gold_app_messenger/features/chat/data/datasources/chat_crypto_data_source.dart';
 import 'package:rose_gold_app_messenger/features/chat/data/datasources/chat_local_data_source.dart';
+import 'package:rose_gold_app_messenger/features/chat/data/datasources/chat_media_cache_data_source.dart';
 import 'package:rose_gold_app_messenger/features/chat/data/datasources/chat_remote_data_source.dart';
 import 'package:rose_gold_app_messenger/features/chat/data/models/message_model.dart';
 import 'package:rose_gold_app_messenger/features/chat/data/models/user_public_key_model.dart';
@@ -24,6 +25,7 @@ class ChatRepositoryImpl extends ChatRepository {
     required this.remoteDataSource,
     required this.cryptoDataSource,
     required this.localDataSource,
+    required this.mediaCacheDataSource,
     required this.supabaseClient,
     required this.preferences,
   });
@@ -33,6 +35,7 @@ class ChatRepositoryImpl extends ChatRepository {
   final ChatRemoteDataSource remoteDataSource;
   final ChatCryptoDataSource cryptoDataSource;
   final ChatLocalDataSource localDataSource;
+  final ChatMediaCacheDataSource mediaCacheDataSource;
   final SupabaseClient supabaseClient;
   final SharedPreferencesWithCache preferences;
 
@@ -241,6 +244,15 @@ class ChatRepositoryImpl extends ChatRepository {
         final String storagePath = await remoteDataSource.uploadEncryptedMedia(
           encryptedBytes: mediaEncrypted.encryptedBytes,
           fileExtension: fileExtension,
+        );
+
+        // Mettre en cache disque local immédiatement (l'expéditeur n'aura jamais à re-télécharger son média)
+        await mediaCacheDataSource.saveEncryptedMedia(
+          storagePath: storagePath,
+          encryptedBytes: mediaEncrypted.encryptedBytes,
+        );
+        unawaited(
+          remoteDataSource.registerEphemeralMedia(roomId: params.roomId, storagePath: storagePath),
         );
 
         attachment = EncryptedMediaAttachment(
@@ -556,6 +568,8 @@ class ChatRepositoryImpl extends ChatRepository {
                 readBy: model.readBy,
                 reactions: cachedEntity.reactions,
                 replyTo: cachedEntity.replyTo,
+                isEdited: cachedEntity.isEdited,
+                isDeleted: cachedEntity.isDeleted,
               );
               newlyDecrypted.add(updated);
             }
@@ -687,14 +701,35 @@ class ChatRepositoryImpl extends ChatRepository {
       return const Left<Failure, Uint8List>(NotFoundFailure(message: 'Média supprimé par son propriétaire'));
     }
     try {
-      final Uint8List encryptedBytes = await remoteDataSource.downloadEncryptedMedia(
+      // 1. Vérifier d'abord le cache disque local chiffré (Local-First)
+      Uint8List? encryptedBytes = await mediaCacheDataSource.readEncryptedMedia(
         storagePath: attachment.storagePath,
       );
+      final bool fromLocalCache = encryptedBytes != null;
+
+      // 2. Sinon télécharger depuis la boîte aux lettres éphémère Supabase Storage et sauvegarder sur disque
+      if (encryptedBytes == null) {
+        encryptedBytes = await remoteDataSource.downloadEncryptedMedia(
+          storagePath: attachment.storagePath,
+        );
+        await mediaCacheDataSource.saveEncryptedMedia(
+          storagePath: attachment.storagePath,
+          encryptedBytes: encryptedBytes,
+        );
+      }
+
+      // 3. Déchiffrer en mémoire
       final Uint8List decryptedBytes = await cryptoDataSource.decryptMediaFile(
         encryptedBytes: encryptedBytes,
         fileKeyBase64: attachment.fileKeyBase64,
         nonceBase64: attachment.nonceBase64,
       );
+
+      // 4. Accuser réception du téléchargement et purger le fichier du serveur si tous les membres l'ont reçu
+      if (!fromLocalCache) {
+        unawaited(_acknowledgeAndPurgeRemoteMedia(storagePath: attachment.storagePath));
+      }
+
       return Right<Failure, Uint8List>(decryptedBytes);
     } on StorageException catch (e, stack) {
       if (kDebugMode) {
@@ -713,6 +748,21 @@ class ChatRepositoryImpl extends ChatRepository {
     }
   }
 
+  Future<void> _acknowledgeAndPurgeRemoteMedia({required String storagePath}) async {
+    try {
+      final bool allDownloaded = await remoteDataSource.acknowledgeMediaDownload(
+        storagePath: storagePath,
+      );
+      if (allDownloaded) {
+        await remoteDataSource.deleteEncryptedMedia(storagePath: storagePath);
+      }
+    } on Exception catch (e) {
+      if (kDebugMode) {
+        print('Erreur _acknowledgeAndPurgeRemoteMedia: $e');
+      }
+    }
+  }
+
   @override
   Future<Either<Failure, void>> deleteMessageMedia({
     required String roomId,
@@ -721,6 +771,7 @@ class ChatRepositoryImpl extends ChatRepository {
   }) async {
     try {
       await remoteDataSource.deleteEncryptedMedia(storagePath: storagePath);
+      await mediaCacheDataSource.deleteMedia(storagePath: storagePath);
       await localDataSource.markMessageMediaAsDeleted(messageId: messageId);
       return const Right<Failure, void>(null);
     } on Exception catch (e, stack) {
@@ -732,7 +783,13 @@ class ChatRepositoryImpl extends ChatRepository {
   }
 
   @override
-  Future<void> markLocalMediaAsDeleted({required String messageId}) async {
+  Future<void> markLocalMediaAsDeleted({
+    required String messageId,
+    String? storagePath,
+  }) async {
+    if (storagePath != null && storagePath.isNotEmpty) {
+      await mediaCacheDataSource.deleteMedia(storagePath: storagePath);
+    }
     await localDataSource.markMessageMediaAsDeleted(messageId: messageId);
   }
 
@@ -832,6 +889,11 @@ class ChatRepositoryImpl extends ChatRepository {
           clearedAt: DateTime.now().toUtc(),
         );
       }
+      final List<MessageEntity> existingMessages = await localDataSource.getRoomMessages(roomId: roomId);
+      final List<String> storagePaths = existingMessages.map((MessageEntity m) => m.attachment?.storagePath).whereType<String>().toList();
+      if (storagePaths.isNotEmpty) {
+        await mediaCacheDataSource.deleteMultipleMedia(storagePaths: storagePaths);
+      }
       await localDataSource.clearRoom(roomId: roomId);
       unawaited(remoteDataSource.markRoomMessagesAsRead(roomId: roomId));
       return const Right<Failure, void>(null);
@@ -840,6 +902,208 @@ class ChatRepositoryImpl extends ChatRepository {
         print('Erreur clearRoomHistory: $e\n$stack');
       }
       return const Left<Failure, void>(CacheFailure());
+    }
+  }
+
+  @override
+  Future<Either<Failure, void>> editMessage({
+    required String roomId,
+    required String messageId,
+    required String newPlainText,
+    required String keyFingerprint,
+    EncryptedMediaAttachment? existingAttachment,
+    MessageReplyEntity? existingReplyTo,
+  }) async {
+    try {
+      final String userId = _currentUserId;
+      if (userId.isEmpty) {
+        return const Left<Failure, void>(UnAuthorizedFailure());
+      }
+
+      SecretKey? secretKey = await cryptoDataSource.getRoomKey(
+        userId: userId,
+        roomId: roomId,
+        fingerprint: keyFingerprint,
+      );
+      secretKey ??= await _getOrEnsureRoomKey(userId: userId, roomId: roomId);
+      final String effectiveFp = await cryptoDataSource.getSecretKeyFingerprint(secretKey);
+
+      String payloadToEncrypt = newPlainText;
+      if (existingAttachment != null || existingReplyTo != null) {
+        payloadToEncrypt = jsonEncode(<String, dynamic>{
+          'text': newPlainText,
+          if (existingAttachment != null) 'attachment': existingAttachment.toJson(),
+          if (existingReplyTo != null) 'reply_to': existingReplyTo.toJson(),
+        });
+      }
+
+      final ({String ciphertext, String fingerprint, String nonce}) encrypted = await cryptoDataSource.encrypt(
+        userId: userId,
+        plainText: payloadToEncrypt,
+        secretKey: secretKey,
+      );
+
+      await localDataSource.editLocalMessage(
+        messageId: messageId,
+        newDecryptedContent: newPlainText,
+      );
+
+      unawaited(
+        remoteDataSource.updateInTransitMessage(
+          messageId: messageId,
+          ciphertext: encrypted.ciphertext,
+          nonce: encrypted.nonce,
+          fingerprint: effectiveFp,
+        ),
+      );
+
+      await remoteDataSource.publishMessageMutation(
+        roomId: roomId,
+        messageId: messageId,
+        action: 'edit',
+        ciphertext: encrypted.ciphertext,
+        nonce: encrypted.nonce,
+        keyFingerprint: effectiveFp,
+      );
+
+      return const Right<Failure, void>(null);
+    } on Exception catch (e, stack) {
+      if (kDebugMode) {
+        print('Erreur editMessage: $e\n$stack');
+      }
+      return const Left<Failure, void>(ChatFailure());
+    }
+  }
+
+  @override
+  Future<Either<Failure, void>> deleteMessage({
+    required String roomId,
+    required String messageId,
+    String? storagePath,
+  }) async {
+    try {
+      await remoteDataSource.deleteInTransitMessage(messageId: messageId);
+
+      final ({bool existed, String? storagePath}) localDeleted = await localDataSource.markLocalMessageAsDeleted(
+        messageId: messageId,
+      );
+      final String? effectiveStoragePath = storagePath ?? localDeleted.storagePath;
+      if (effectiveStoragePath != null && effectiveStoragePath.isNotEmpty) {
+        await remoteDataSource.deleteEncryptedMedia(storagePath: effectiveStoragePath);
+        await mediaCacheDataSource.deleteMedia(storagePath: effectiveStoragePath);
+      }
+
+      await remoteDataSource.publishMessageMutation(
+        roomId: roomId,
+        messageId: messageId,
+        action: 'delete',
+      );
+
+      return const Right<Failure, void>(null);
+    } on Exception catch (e, stack) {
+      if (kDebugMode) {
+        print('Erreur deleteMessage: $e\n$stack');
+      }
+      return const Left<Failure, void>(ChatFailure());
+    }
+  }
+
+  @override
+  Stream<List<Map<String, dynamic>>> getRoomMessageMutationsStream({required String roomId}) {
+    return remoteDataSource.getRoomMessageMutationsStream(roomId: roomId);
+  }
+
+  @override
+  Future<void> syncRoomMessageMutations({
+    required String roomId,
+    required List<Map<String, dynamic>> mutationRows,
+  }) async {
+    if (mutationRows.isEmpty) {
+      return;
+    }
+
+    final String userId = _currentUserId;
+    if (userId.isEmpty) {
+      return;
+    }
+
+    bool hasPeerMutations = false;
+
+    for (final Map<String, dynamic> row in mutationRows) {
+      final String? senderId = row['sender_id'] as String?;
+      final String? messageId = row['message_id'] as String?;
+      final String? action = row['action'] as String?;
+      if (messageId == null || messageId.isEmpty || action == null) {
+        continue;
+      }
+
+      if (senderId != userId) {
+        hasPeerMutations = true;
+      } else {
+        continue;
+      }
+
+      if (action == 'delete') {
+        // Ne modifie Drift QUE si le message existe déjà en local (aucune bulle fantôme pour les autres)
+        final ({bool existed, String? storagePath}) deleted = await localDataSource.markLocalMessageAsDeleted(
+          messageId: messageId,
+        );
+        if (deleted.existed && deleted.storagePath != null && deleted.storagePath!.isNotEmpty) {
+          await mediaCacheDataSource.deleteMedia(storagePath: deleted.storagePath!);
+        }
+      } else if (action == 'edit') {
+        final MessageEntity? existing = await localDataSource.getLocalMessageById(messageId: messageId);
+        if (existing == null || existing.isDeleted) {
+          continue;
+        }
+
+        final String? ciphertext = row['ciphertext'] as String?;
+        final String? nonce = row['nonce'] as String?;
+        final String? fp = row['key_fingerprint'] as String?;
+        if (ciphertext == null || nonce == null) {
+          continue;
+        }
+
+        final SecretKey? roomKey = await cryptoDataSource.getRoomKey(
+          userId: userId,
+          roomId: roomId,
+          fingerprint: (fp != null && fp.isNotEmpty) ? fp : existing.keyFingerprint,
+        );
+        if (roomKey == null) {
+          continue;
+        }
+
+        try {
+          final String decryptedPayload = await cryptoDataSource.decrypt(
+            ciphertextBase64: ciphertext,
+            nonceBase64: nonce,
+            secretKey: roomKey,
+          );
+          String newText = decryptedPayload;
+          if (decryptedPayload.startsWith('{') && decryptedPayload.contains('"text"')) {
+            try {
+              final dynamic decoded = jsonDecode(decryptedPayload);
+              if (decoded is Map && decoded.containsKey('text')) {
+                newText = (decoded['text'] as String?) ?? '';
+              }
+            } on Exception {
+              // Texte brut
+            }
+          }
+          await localDataSource.editLocalMessage(
+            messageId: messageId,
+            newDecryptedContent: newText,
+          );
+        } on Exception catch (e) {
+          if (kDebugMode) {
+            print('Erreur déchiffrement mutation edit: $e');
+          }
+        }
+      }
+    }
+
+    if (hasPeerMutations) {
+      unawaited(remoteDataSource.acknowledgeRoomMessageMutations(roomId: roomId));
     }
   }
 

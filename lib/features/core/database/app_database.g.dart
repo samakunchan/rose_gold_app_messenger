@@ -3,7 +3,8 @@
 part of 'app_database.dart';
 
 // ignore_for_file: type=lint
-class $LocalMessagesTable extends LocalMessages with TableInfo<$LocalMessagesTable, LocalMessage> {
+class $LocalMessagesTable extends LocalMessages
+    with TableInfo<$LocalMessagesTable, LocalMessage> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -134,6 +135,36 @@ class $LocalMessagesTable extends LocalMessages with TableInfo<$LocalMessagesTab
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _isEditedMeta = const VerificationMeta(
+    'isEdited',
+  );
+  @override
+  late final GeneratedColumn<bool> isEdited = GeneratedColumn<bool>(
+    'is_edited',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_edited" IN (0, 1))',
+    ),
+    defaultValue: const Constant<bool>(false),
+  );
+  static const VerificationMeta _isDeletedMeta = const VerificationMeta(
+    'isDeleted',
+  );
+  @override
+  late final GeneratedColumn<bool> isDeleted = GeneratedColumn<bool>(
+    'is_deleted',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_deleted" IN (0, 1))',
+    ),
+    defaultValue: const Constant<bool>(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -148,6 +179,8 @@ class $LocalMessagesTable extends LocalMessages with TableInfo<$LocalMessagesTab
     senderAvatarUrl,
     readBy,
     replyToJson,
+    isEdited,
+    isDeleted,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -260,6 +293,18 @@ class $LocalMessagesTable extends LocalMessages with TableInfo<$LocalMessagesTab
         ),
       );
     }
+    if (data.containsKey('is_edited')) {
+      context.handle(
+        _isEditedMeta,
+        isEdited.isAcceptableOrUnknown(data['is_edited']!, _isEditedMeta),
+      );
+    }
+    if (data.containsKey('is_deleted')) {
+      context.handle(
+        _isDeletedMeta,
+        isDeleted.isAcceptableOrUnknown(data['is_deleted']!, _isDeletedMeta),
+      );
+    }
     return context;
   }
 
@@ -317,6 +362,14 @@ class $LocalMessagesTable extends LocalMessages with TableInfo<$LocalMessagesTab
         DriftSqlType.string,
         data['${effectivePrefix}reply_to_json'],
       ),
+      isEdited: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_edited'],
+      )!,
+      isDeleted: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_deleted'],
+      )!,
     );
   }
 
@@ -339,6 +392,8 @@ class LocalMessage extends DataClass implements Insertable<LocalMessage> {
   final String? senderAvatarUrl;
   final String? readBy;
   final String? replyToJson;
+  final bool isEdited;
+  final bool isDeleted;
   const LocalMessage({
     required this.id,
     required this.roomId,
@@ -352,6 +407,8 @@ class LocalMessage extends DataClass implements Insertable<LocalMessage> {
     this.senderAvatarUrl,
     this.readBy,
     this.replyToJson,
+    required this.isEdited,
+    required this.isDeleted,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -380,6 +437,8 @@ class LocalMessage extends DataClass implements Insertable<LocalMessage> {
     if (!nullToAbsent || replyToJson != null) {
       map['reply_to_json'] = Variable<String>(replyToJson);
     }
+    map['is_edited'] = Variable<bool>(isEdited);
+    map['is_deleted'] = Variable<bool>(isDeleted);
     return map;
   }
 
@@ -390,13 +449,27 @@ class LocalMessage extends DataClass implements Insertable<LocalMessage> {
       senderId: Value(senderId),
       decryptedContent: Value(decryptedContent),
       keyFingerprint: Value(keyFingerprint),
-      mediaUrl: mediaUrl == null && nullToAbsent ? const Value.absent() : Value(mediaUrl),
-      attachmentJson: attachmentJson == null && nullToAbsent ? const Value.absent() : Value(attachmentJson),
+      mediaUrl: mediaUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(mediaUrl),
+      attachmentJson: attachmentJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(attachmentJson),
       createdAt: Value(createdAt),
-      senderUsername: senderUsername == null && nullToAbsent ? const Value.absent() : Value(senderUsername),
-      senderAvatarUrl: senderAvatarUrl == null && nullToAbsent ? const Value.absent() : Value(senderAvatarUrl),
-      readBy: readBy == null && nullToAbsent ? const Value.absent() : Value(readBy),
-      replyToJson: replyToJson == null && nullToAbsent ? const Value.absent() : Value(replyToJson),
+      senderUsername: senderUsername == null && nullToAbsent
+          ? const Value.absent()
+          : Value(senderUsername),
+      senderAvatarUrl: senderAvatarUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(senderAvatarUrl),
+      readBy: readBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(readBy),
+      replyToJson: replyToJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(replyToJson),
+      isEdited: Value(isEdited),
+      isDeleted: Value(isDeleted),
     );
   }
 
@@ -418,6 +491,8 @@ class LocalMessage extends DataClass implements Insertable<LocalMessage> {
       senderAvatarUrl: serializer.fromJson<String?>(json['senderAvatarUrl']),
       readBy: serializer.fromJson<String?>(json['readBy']),
       replyToJson: serializer.fromJson<String?>(json['replyToJson']),
+      isEdited: serializer.fromJson<bool>(json['isEdited']),
+      isDeleted: serializer.fromJson<bool>(json['isDeleted']),
     );
   }
   @override
@@ -436,6 +511,8 @@ class LocalMessage extends DataClass implements Insertable<LocalMessage> {
       'senderAvatarUrl': serializer.toJson<String?>(senderAvatarUrl),
       'readBy': serializer.toJson<String?>(readBy),
       'replyToJson': serializer.toJson<String?>(replyToJson),
+      'isEdited': serializer.toJson<bool>(isEdited),
+      'isDeleted': serializer.toJson<bool>(isDeleted),
     };
   }
 
@@ -452,6 +529,8 @@ class LocalMessage extends DataClass implements Insertable<LocalMessage> {
     Value<String?> senderAvatarUrl = const Value.absent(),
     Value<String?> readBy = const Value.absent(),
     Value<String?> replyToJson = const Value.absent(),
+    bool? isEdited,
+    bool? isDeleted,
   }) => LocalMessage(
     id: id ?? this.id,
     roomId: roomId ?? this.roomId,
@@ -459,27 +538,49 @@ class LocalMessage extends DataClass implements Insertable<LocalMessage> {
     decryptedContent: decryptedContent ?? this.decryptedContent,
     keyFingerprint: keyFingerprint ?? this.keyFingerprint,
     mediaUrl: mediaUrl.present ? mediaUrl.value : this.mediaUrl,
-    attachmentJson: attachmentJson.present ? attachmentJson.value : this.attachmentJson,
+    attachmentJson: attachmentJson.present
+        ? attachmentJson.value
+        : this.attachmentJson,
     createdAt: createdAt ?? this.createdAt,
-    senderUsername: senderUsername.present ? senderUsername.value : this.senderUsername,
-    senderAvatarUrl: senderAvatarUrl.present ? senderAvatarUrl.value : this.senderAvatarUrl,
+    senderUsername: senderUsername.present
+        ? senderUsername.value
+        : this.senderUsername,
+    senderAvatarUrl: senderAvatarUrl.present
+        ? senderAvatarUrl.value
+        : this.senderAvatarUrl,
     readBy: readBy.present ? readBy.value : this.readBy,
     replyToJson: replyToJson.present ? replyToJson.value : this.replyToJson,
+    isEdited: isEdited ?? this.isEdited,
+    isDeleted: isDeleted ?? this.isDeleted,
   );
   LocalMessage copyWithCompanion(LocalMessagesCompanion data) {
     return LocalMessage(
       id: data.id.present ? data.id.value : this.id,
       roomId: data.roomId.present ? data.roomId.value : this.roomId,
       senderId: data.senderId.present ? data.senderId.value : this.senderId,
-      decryptedContent: data.decryptedContent.present ? data.decryptedContent.value : this.decryptedContent,
-      keyFingerprint: data.keyFingerprint.present ? data.keyFingerprint.value : this.keyFingerprint,
+      decryptedContent: data.decryptedContent.present
+          ? data.decryptedContent.value
+          : this.decryptedContent,
+      keyFingerprint: data.keyFingerprint.present
+          ? data.keyFingerprint.value
+          : this.keyFingerprint,
       mediaUrl: data.mediaUrl.present ? data.mediaUrl.value : this.mediaUrl,
-      attachmentJson: data.attachmentJson.present ? data.attachmentJson.value : this.attachmentJson,
+      attachmentJson: data.attachmentJson.present
+          ? data.attachmentJson.value
+          : this.attachmentJson,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
-      senderUsername: data.senderUsername.present ? data.senderUsername.value : this.senderUsername,
-      senderAvatarUrl: data.senderAvatarUrl.present ? data.senderAvatarUrl.value : this.senderAvatarUrl,
+      senderUsername: data.senderUsername.present
+          ? data.senderUsername.value
+          : this.senderUsername,
+      senderAvatarUrl: data.senderAvatarUrl.present
+          ? data.senderAvatarUrl.value
+          : this.senderAvatarUrl,
       readBy: data.readBy.present ? data.readBy.value : this.readBy,
-      replyToJson: data.replyToJson.present ? data.replyToJson.value : this.replyToJson,
+      replyToJson: data.replyToJson.present
+          ? data.replyToJson.value
+          : this.replyToJson,
+      isEdited: data.isEdited.present ? data.isEdited.value : this.isEdited,
+      isDeleted: data.isDeleted.present ? data.isDeleted.value : this.isDeleted,
     );
   }
 
@@ -497,7 +598,9 @@ class LocalMessage extends DataClass implements Insertable<LocalMessage> {
           ..write('senderUsername: $senderUsername, ')
           ..write('senderAvatarUrl: $senderAvatarUrl, ')
           ..write('readBy: $readBy, ')
-          ..write('replyToJson: $replyToJson')
+          ..write('replyToJson: $replyToJson, ')
+          ..write('isEdited: $isEdited, ')
+          ..write('isDeleted: $isDeleted')
           ..write(')'))
         .toString();
   }
@@ -516,6 +619,8 @@ class LocalMessage extends DataClass implements Insertable<LocalMessage> {
     senderAvatarUrl,
     readBy,
     replyToJson,
+    isEdited,
+    isDeleted,
   );
   @override
   bool operator ==(Object other) =>
@@ -532,7 +637,9 @@ class LocalMessage extends DataClass implements Insertable<LocalMessage> {
           other.senderUsername == this.senderUsername &&
           other.senderAvatarUrl == this.senderAvatarUrl &&
           other.readBy == this.readBy &&
-          other.replyToJson == this.replyToJson);
+          other.replyToJson == this.replyToJson &&
+          other.isEdited == this.isEdited &&
+          other.isDeleted == this.isDeleted);
 }
 
 class LocalMessagesCompanion extends UpdateCompanion<LocalMessage> {
@@ -548,6 +655,8 @@ class LocalMessagesCompanion extends UpdateCompanion<LocalMessage> {
   final Value<String?> senderAvatarUrl;
   final Value<String?> readBy;
   final Value<String?> replyToJson;
+  final Value<bool> isEdited;
+  final Value<bool> isDeleted;
   final Value<int> rowid;
   const LocalMessagesCompanion({
     this.id = const Value.absent(),
@@ -562,6 +671,8 @@ class LocalMessagesCompanion extends UpdateCompanion<LocalMessage> {
     this.senderAvatarUrl = const Value.absent(),
     this.readBy = const Value.absent(),
     this.replyToJson = const Value.absent(),
+    this.isEdited = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   LocalMessagesCompanion.insert({
@@ -577,6 +688,8 @@ class LocalMessagesCompanion extends UpdateCompanion<LocalMessage> {
     this.senderAvatarUrl = const Value.absent(),
     this.readBy = const Value.absent(),
     this.replyToJson = const Value.absent(),
+    this.isEdited = const Value.absent(),
+    this.isDeleted = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        roomId = Value(roomId),
@@ -597,6 +710,8 @@ class LocalMessagesCompanion extends UpdateCompanion<LocalMessage> {
     Expression<String>? senderAvatarUrl,
     Expression<String>? readBy,
     Expression<String>? replyToJson,
+    Expression<bool>? isEdited,
+    Expression<bool>? isDeleted,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -612,6 +727,8 @@ class LocalMessagesCompanion extends UpdateCompanion<LocalMessage> {
       if (senderAvatarUrl != null) 'sender_avatar_url': senderAvatarUrl,
       if (readBy != null) 'read_by': readBy,
       if (replyToJson != null) 'reply_to_json': replyToJson,
+      if (isEdited != null) 'is_edited': isEdited,
+      if (isDeleted != null) 'is_deleted': isDeleted,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -629,6 +746,8 @@ class LocalMessagesCompanion extends UpdateCompanion<LocalMessage> {
     Value<String?>? senderAvatarUrl,
     Value<String?>? readBy,
     Value<String?>? replyToJson,
+    Value<bool>? isEdited,
+    Value<bool>? isDeleted,
     Value<int>? rowid,
   }) {
     return LocalMessagesCompanion(
@@ -644,6 +763,8 @@ class LocalMessagesCompanion extends UpdateCompanion<LocalMessage> {
       senderAvatarUrl: senderAvatarUrl ?? this.senderAvatarUrl,
       readBy: readBy ?? this.readBy,
       replyToJson: replyToJson ?? this.replyToJson,
+      isEdited: isEdited ?? this.isEdited,
+      isDeleted: isDeleted ?? this.isDeleted,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -687,6 +808,12 @@ class LocalMessagesCompanion extends UpdateCompanion<LocalMessage> {
     if (replyToJson.present) {
       map['reply_to_json'] = Variable<String>(replyToJson.value);
     }
+    if (isEdited.present) {
+      map['is_edited'] = Variable<bool>(isEdited.value);
+    }
+    if (isDeleted.present) {
+      map['is_deleted'] = Variable<bool>(isDeleted.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -708,13 +835,16 @@ class LocalMessagesCompanion extends UpdateCompanion<LocalMessage> {
           ..write('senderAvatarUrl: $senderAvatarUrl, ')
           ..write('readBy: $readBy, ')
           ..write('replyToJson: $replyToJson, ')
+          ..write('isEdited: $isEdited, ')
+          ..write('isDeleted: $isDeleted, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
   }
 }
 
-class $LocalReactionsTable extends LocalReactions with TableInfo<$LocalReactionsTable, LocalReaction> {
+class $LocalReactionsTable extends LocalReactions
+    with TableInfo<$LocalReactionsTable, LocalReaction> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -990,7 +1120,8 @@ class LocalReaction extends DataClass implements Insertable<LocalReaction> {
   }
 
   @override
-  int get hashCode => Object.hash(id, roomId, messageId, userId, emoji, createdAt);
+  int get hashCode =>
+      Object.hash(id, roomId, messageId, userId, emoji, createdAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1122,7 +1253,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $LocalMessagesTable localMessages = $LocalMessagesTable(this);
   late final $LocalReactionsTable localReactions = $LocalReactionsTable(this);
   @override
-  Iterable<TableInfo<Table, Object?>> get allTables => allSchemaEntities.whereType<TableInfo<Table, Object?>>();
+  Iterable<TableInfo<Table, Object?>> get allTables =>
+      allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     localMessages,
@@ -1130,38 +1262,45 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   ];
 }
 
-typedef $$LocalMessagesTableCreateCompanionBuilder = LocalMessagesCompanion Function({
-  required String id,
-  required String roomId,
-  required String senderId,
-  required String decryptedContent,
-  required String keyFingerprint,
-  Value<String?> mediaUrl,
-  Value<String?> attachmentJson,
-  required String createdAt,
-  Value<String?> senderUsername,
-  Value<String?> senderAvatarUrl,
-  Value<String?> readBy,
-  Value<String?> replyToJson,
-  Value<int> rowid,
-});
-typedef $$LocalMessagesTableUpdateCompanionBuilder = LocalMessagesCompanion Function({
-  Value<String> id,
-  Value<String> roomId,
-  Value<String> senderId,
-  Value<String> decryptedContent,
-  Value<String> keyFingerprint,
-  Value<String?> mediaUrl,
-  Value<String?> attachmentJson,
-  Value<String> createdAt,
-  Value<String?> senderUsername,
-  Value<String?> senderAvatarUrl,
-  Value<String?> readBy,
-  Value<String?> replyToJson,
-  Value<int> rowid,
-});
+typedef $$LocalMessagesTableCreateCompanionBuilder =
+    LocalMessagesCompanion Function({
+      required String id,
+      required String roomId,
+      required String senderId,
+      required String decryptedContent,
+      required String keyFingerprint,
+      Value<String?> mediaUrl,
+      Value<String?> attachmentJson,
+      required String createdAt,
+      Value<String?> senderUsername,
+      Value<String?> senderAvatarUrl,
+      Value<String?> readBy,
+      Value<String?> replyToJson,
+      Value<bool> isEdited,
+      Value<bool> isDeleted,
+      Value<int> rowid,
+    });
+typedef $$LocalMessagesTableUpdateCompanionBuilder =
+    LocalMessagesCompanion Function({
+      Value<String> id,
+      Value<String> roomId,
+      Value<String> senderId,
+      Value<String> decryptedContent,
+      Value<String> keyFingerprint,
+      Value<String?> mediaUrl,
+      Value<String?> attachmentJson,
+      Value<String> createdAt,
+      Value<String?> senderUsername,
+      Value<String?> senderAvatarUrl,
+      Value<String?> readBy,
+      Value<String?> replyToJson,
+      Value<bool> isEdited,
+      Value<bool> isDeleted,
+      Value<int> rowid,
+    });
 
-class $$LocalMessagesTableFilterComposer extends Composer<_$AppDatabase, $LocalMessagesTable> {
+class $$LocalMessagesTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalMessagesTable> {
   $$LocalMessagesTableFilterComposer({
     required super.$db,
     required super.$table,
@@ -1228,9 +1367,20 @@ class $$LocalMessagesTableFilterComposer extends Composer<_$AppDatabase, $LocalM
     column: $table.replyToJson,
     builder: (column) => ColumnFilters(column),
   );
+
+  ColumnFilters<bool> get isEdited => $composableBuilder(
+    column: $table.isEdited,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnFilters(column),
+  );
 }
 
-class $$LocalMessagesTableOrderingComposer extends Composer<_$AppDatabase, $LocalMessagesTable> {
+class $$LocalMessagesTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalMessagesTable> {
   $$LocalMessagesTableOrderingComposer({
     required super.$db,
     required super.$table,
@@ -1297,9 +1447,20 @@ class $$LocalMessagesTableOrderingComposer extends Composer<_$AppDatabase, $Loca
     column: $table.replyToJson,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get isEdited => $composableBuilder(
+    column: $table.isEdited,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isDeleted => $composableBuilder(
+    column: $table.isDeleted,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
-class $$LocalMessagesTableAnnotationComposer extends Composer<_$AppDatabase, $LocalMessagesTable> {
+class $$LocalMessagesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalMessagesTable> {
   $$LocalMessagesTableAnnotationComposer({
     required super.$db,
     required super.$table,
@@ -1307,11 +1468,14 @@ class $$LocalMessagesTableAnnotationComposer extends Composer<_$AppDatabase, $Lo
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  GeneratedColumn<String> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
 
-  GeneratedColumn<String> get roomId => $composableBuilder(column: $table.roomId, builder: (column) => column);
+  GeneratedColumn<String> get roomId =>
+      $composableBuilder(column: $table.roomId, builder: (column) => column);
 
-  GeneratedColumn<String> get senderId => $composableBuilder(column: $table.senderId, builder: (column) => column);
+  GeneratedColumn<String> get senderId =>
+      $composableBuilder(column: $table.senderId, builder: (column) => column);
 
   GeneratedColumn<String> get decryptedContent => $composableBuilder(
     column: $table.decryptedContent,
@@ -1323,14 +1487,16 @@ class $$LocalMessagesTableAnnotationComposer extends Composer<_$AppDatabase, $Lo
     builder: (column) => column,
   );
 
-  GeneratedColumn<String> get mediaUrl => $composableBuilder(column: $table.mediaUrl, builder: (column) => column);
+  GeneratedColumn<String> get mediaUrl =>
+      $composableBuilder(column: $table.mediaUrl, builder: (column) => column);
 
   GeneratedColumn<String> get attachmentJson => $composableBuilder(
     column: $table.attachmentJson,
     builder: (column) => column,
   );
 
-  GeneratedColumn<String> get createdAt => $composableBuilder(column: $table.createdAt, builder: (column) => column);
+  GeneratedColumn<String> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
 
   GeneratedColumn<String> get senderUsername => $composableBuilder(
     column: $table.senderUsername,
@@ -1342,12 +1508,19 @@ class $$LocalMessagesTableAnnotationComposer extends Composer<_$AppDatabase, $Lo
     builder: (column) => column,
   );
 
-  GeneratedColumn<String> get readBy => $composableBuilder(column: $table.readBy, builder: (column) => column);
+  GeneratedColumn<String> get readBy =>
+      $composableBuilder(column: $table.readBy, builder: (column) => column);
 
   GeneratedColumn<String> get replyToJson => $composableBuilder(
     column: $table.replyToJson,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get isEdited =>
+      $composableBuilder(column: $table.isEdited, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDeleted =>
+      $composableBuilder(column: $table.isDeleted, builder: (column) => column);
 }
 
 class $$LocalMessagesTableTableManager
@@ -1373,9 +1546,12 @@ class $$LocalMessagesTableTableManager
         TableManagerState(
           db: db,
           table: table,
-          createFilteringComposer: () => $$LocalMessagesTableFilterComposer($db: db, $table: table),
-          createOrderingComposer: () => $$LocalMessagesTableOrderingComposer($db: db, $table: table),
-          createComputedFieldComposer: () => $$LocalMessagesTableAnnotationComposer($db: db, $table: table),
+          createFilteringComposer: () =>
+              $$LocalMessagesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalMessagesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalMessagesTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
                 Value<String> id = const Value.absent(),
@@ -1390,6 +1566,8 @@ class $$LocalMessagesTableTableManager
                 Value<String?> senderAvatarUrl = const Value.absent(),
                 Value<String?> readBy = const Value.absent(),
                 Value<String?> replyToJson = const Value.absent(),
+                Value<bool> isEdited = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LocalMessagesCompanion(
                 id: id,
@@ -1404,6 +1582,8 @@ class $$LocalMessagesTableTableManager
                 senderAvatarUrl: senderAvatarUrl,
                 readBy: readBy,
                 replyToJson: replyToJson,
+                isEdited: isEdited,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -1420,6 +1600,8 @@ class $$LocalMessagesTableTableManager
                 Value<String?> senderAvatarUrl = const Value.absent(),
                 Value<String?> readBy = const Value.absent(),
                 Value<String?> replyToJson = const Value.absent(),
+                Value<bool> isEdited = const Value.absent(),
+                Value<bool> isDeleted = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => LocalMessagesCompanion.insert(
                 id: id,
@@ -1434,13 +1616,19 @@ class $$LocalMessagesTableTableManager
                 senderAvatarUrl: senderAvatarUrl,
                 readBy: readBy,
                 replyToJson: replyToJson,
+                isEdited: isEdited,
+                isDeleted: isDeleted,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
                   e.readTable<$LocalMessagesTable, LocalMessage>(table),
-                  BaseReferences<_$AppDatabase, $LocalMessagesTable, LocalMessage>(db, table, e),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $LocalMessagesTable,
+                    LocalMessage
+                  >(db, table, e),
                 ),
               )
               .toList(),
@@ -1466,26 +1654,29 @@ typedef $$LocalMessagesTableProcessedTableManager =
       LocalMessage,
       PrefetchHooks Function()
     >;
-typedef $$LocalReactionsTableCreateCompanionBuilder = LocalReactionsCompanion Function({
-  required String id,
-  required String roomId,
-  required String messageId,
-  required String userId,
-  required String emoji,
-  required String createdAt,
-  Value<int> rowid,
-});
-typedef $$LocalReactionsTableUpdateCompanionBuilder = LocalReactionsCompanion Function({
-  Value<String> id,
-  Value<String> roomId,
-  Value<String> messageId,
-  Value<String> userId,
-  Value<String> emoji,
-  Value<String> createdAt,
-  Value<int> rowid,
-});
+typedef $$LocalReactionsTableCreateCompanionBuilder =
+    LocalReactionsCompanion Function({
+      required String id,
+      required String roomId,
+      required String messageId,
+      required String userId,
+      required String emoji,
+      required String createdAt,
+      Value<int> rowid,
+    });
+typedef $$LocalReactionsTableUpdateCompanionBuilder =
+    LocalReactionsCompanion Function({
+      Value<String> id,
+      Value<String> roomId,
+      Value<String> messageId,
+      Value<String> userId,
+      Value<String> emoji,
+      Value<String> createdAt,
+      Value<int> rowid,
+    });
 
-class $$LocalReactionsTableFilterComposer extends Composer<_$AppDatabase, $LocalReactionsTable> {
+class $$LocalReactionsTableFilterComposer
+    extends Composer<_$AppDatabase, $LocalReactionsTable> {
   $$LocalReactionsTableFilterComposer({
     required super.$db,
     required super.$table,
@@ -1524,7 +1715,8 @@ class $$LocalReactionsTableFilterComposer extends Composer<_$AppDatabase, $Local
   );
 }
 
-class $$LocalReactionsTableOrderingComposer extends Composer<_$AppDatabase, $LocalReactionsTable> {
+class $$LocalReactionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocalReactionsTable> {
   $$LocalReactionsTableOrderingComposer({
     required super.$db,
     required super.$table,
@@ -1563,7 +1755,8 @@ class $$LocalReactionsTableOrderingComposer extends Composer<_$AppDatabase, $Loc
   );
 }
 
-class $$LocalReactionsTableAnnotationComposer extends Composer<_$AppDatabase, $LocalReactionsTable> {
+class $$LocalReactionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocalReactionsTable> {
   $$LocalReactionsTableAnnotationComposer({
     required super.$db,
     required super.$table,
@@ -1571,17 +1764,23 @@ class $$LocalReactionsTableAnnotationComposer extends Composer<_$AppDatabase, $L
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  GeneratedColumn<String> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
 
-  GeneratedColumn<String> get roomId => $composableBuilder(column: $table.roomId, builder: (column) => column);
+  GeneratedColumn<String> get roomId =>
+      $composableBuilder(column: $table.roomId, builder: (column) => column);
 
-  GeneratedColumn<String> get messageId => $composableBuilder(column: $table.messageId, builder: (column) => column);
+  GeneratedColumn<String> get messageId =>
+      $composableBuilder(column: $table.messageId, builder: (column) => column);
 
-  GeneratedColumn<String> get userId => $composableBuilder(column: $table.userId, builder: (column) => column);
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
 
-  GeneratedColumn<String> get emoji => $composableBuilder(column: $table.emoji, builder: (column) => column);
+  GeneratedColumn<String> get emoji =>
+      $composableBuilder(column: $table.emoji, builder: (column) => column);
 
-  GeneratedColumn<String> get createdAt => $composableBuilder(column: $table.createdAt, builder: (column) => column);
+  GeneratedColumn<String> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
 }
 
 class $$LocalReactionsTableTableManager
@@ -1609,9 +1808,12 @@ class $$LocalReactionsTableTableManager
         TableManagerState(
           db: db,
           table: table,
-          createFilteringComposer: () => $$LocalReactionsTableFilterComposer($db: db, $table: table),
-          createOrderingComposer: () => $$LocalReactionsTableOrderingComposer($db: db, $table: table),
-          createComputedFieldComposer: () => $$LocalReactionsTableAnnotationComposer($db: db, $table: table),
+          createFilteringComposer: () =>
+              $$LocalReactionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocalReactionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocalReactionsTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
                 Value<String> id = const Value.absent(),
@@ -1652,7 +1854,11 @@ class $$LocalReactionsTableTableManager
               .map(
                 (e) => (
                   e.readTable<$LocalReactionsTable, LocalReaction>(table),
-                  BaseReferences<_$AppDatabase, $LocalReactionsTable, LocalReaction>(db, table, e),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $LocalReactionsTable,
+                    LocalReaction
+                  >(db, table, e),
                 ),
               )
               .toList(),
@@ -1682,6 +1888,8 @@ typedef $$LocalReactionsTableProcessedTableManager =
 class $AppDatabaseManager {
   final _$AppDatabase _db;
   $AppDatabaseManager(this._db);
-  $$LocalMessagesTableTableManager get localMessages => $$LocalMessagesTableTableManager(_db, _db.localMessages);
-  $$LocalReactionsTableTableManager get localReactions => $$LocalReactionsTableTableManager(_db, _db.localReactions);
+  $$LocalMessagesTableTableManager get localMessages =>
+      $$LocalMessagesTableTableManager(_db, _db.localMessages);
+  $$LocalReactionsTableTableManager get localReactions =>
+      $$LocalReactionsTableTableManager(_db, _db.localReactions);
 }

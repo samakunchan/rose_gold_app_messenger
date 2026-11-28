@@ -42,6 +42,8 @@ abstract class ChatRemoteDataSource {
   });
   Future<Uint8List> downloadEncryptedMedia({required String storagePath});
   Future<void> deleteEncryptedMedia({required String storagePath});
+  Future<void> registerEphemeralMedia({required String roomId, required String storagePath});
+  Future<bool> acknowledgeMediaDownload({required String storagePath});
   Future<void> toggleReaction({
     required String roomId,
     required String messageId,
@@ -54,6 +56,23 @@ abstract class ChatRemoteDataSource {
     required String roomId,
     PinnedMessageEntity? pinnedMessage,
   });
+  Future<void> updateInTransitMessage({
+    required String messageId,
+    required String ciphertext,
+    required String nonce,
+    required String fingerprint,
+  });
+  Future<void> deleteInTransitMessage({required String messageId});
+  Future<void> publishMessageMutation({
+    required String roomId,
+    required String messageId,
+    required String action,
+    String? ciphertext,
+    String? nonce,
+    String? keyFingerprint,
+  });
+  Stream<List<Map<String, dynamic>>> getRoomMessageMutationsStream({required String roomId});
+  Future<void> acknowledgeRoomMessageMutations({required String roomId});
 }
 
 class ChatRemoteDataSourceImpl extends ChatRemoteDataSource {
@@ -366,7 +385,45 @@ class ChatRemoteDataSourceImpl extends ChatRemoteDataSource {
   Future<void> deleteEncryptedMedia({required String storagePath}) async {
     try {
       await client.storage.from('chat-attachments-encrypted').remove(<String>[storagePath]);
-    } on Exception catch (_) {}
+    } on Exception {
+      // Ignorer si déjà supprimé du bucket
+    }
+  }
+
+  @override
+  Future<void> registerEphemeralMedia({required String roomId, required String storagePath}) async {
+    final String? currentUserId = client.auth.currentUser?.id;
+    if (currentUserId == null) {
+      return;
+    }
+    try {
+      await client.from('ephemeral_media').upsert(<String, dynamic>{
+        'storage_path': storagePath,
+        'room_id': roomId,
+        'sender_id': currentUserId,
+        'downloaded_by': <String>[currentUserId],
+      });
+    } on Exception catch (e) {
+      if (kDebugMode) {
+        print('Erreur registerEphemeralMedia: $e');
+      }
+    }
+  }
+
+  @override
+  Future<bool> acknowledgeMediaDownload({required String storagePath}) async {
+    try {
+      final dynamic result = await client.rpc<dynamic>(
+        'acknowledge_media_download',
+        params: <String, dynamic>{'p_storage_path': storagePath},
+      );
+      return result == true;
+    } on Exception catch (e) {
+      if (kDebugMode) {
+        print('Erreur acknowledgeMediaDownload: $e');
+      }
+      return false;
+    }
   }
 
   @override
@@ -399,11 +456,7 @@ class ChatRemoteDataSourceImpl extends ChatRemoteDataSource {
   @override
   Future<({PinnedMessageEntity? pinnedMessage, bool isRoomOwner})> getRoomPinInfo({required String roomId}) async {
     final String? currentUserId = client.auth.currentUser?.id;
-    final Map<String, dynamic>? roomRow = await client
-        .from('rooms')
-        .select('pinned_message, created_by')
-        .eq('id', roomId)
-        .maybeSingle();
+    final Map<String, dynamic>? roomRow = await client.from('rooms').select('pinned_message, created_by').eq('id', roomId).maybeSingle();
 
     PinnedMessageEntity? pinned;
     final dynamic rawPinned = roomRow?['pinned_message'];
@@ -437,5 +490,85 @@ class ChatRemoteDataSourceImpl extends ChatRemoteDataSource {
         'p_pinned_message': pinnedMessage?.toJson(),
       },
     );
+  }
+
+  @override
+  Future<void> updateInTransitMessage({
+    required String messageId,
+    required String ciphertext,
+    required String nonce,
+    required String fingerprint,
+  }) async {
+    try {
+      await client.rpc<void>(
+        'update_in_transit_message',
+        params: <String, dynamic>{
+          'p_message_id': messageId,
+          'p_ciphertext': ciphertext,
+          'p_nonce': nonce,
+          'p_key_fingerprint': fingerprint,
+        },
+      );
+    } on Exception catch (e) {
+      if (kDebugMode) {
+        print('Erreur updateInTransitMessage: $e');
+      }
+    }
+  }
+
+  @override
+  Future<void> deleteInTransitMessage({required String messageId}) async {
+    try {
+      await client.from('messages').delete().eq('id', messageId);
+    } on Exception catch (e) {
+      if (kDebugMode) {
+        print('Erreur deleteInTransitMessage: $e');
+      }
+    }
+  }
+
+  @override
+  Future<void> publishMessageMutation({
+    required String roomId,
+    required String messageId,
+    required String action,
+    String? ciphertext,
+    String? nonce,
+    String? keyFingerprint,
+  }) async {
+    final String? currentUserId = client.auth.currentUser?.id;
+    if (currentUserId == null) {
+      return;
+    }
+
+    await client.from('message_mutations').insert(<String, dynamic>{
+      'room_id': roomId,
+      'message_id': messageId,
+      'sender_id': currentUserId,
+      'action': action,
+      'ciphertext': ciphertext,
+      'nonce': nonce,
+      'key_fingerprint': keyFingerprint,
+      'read_by': <String>[currentUserId],
+    });
+  }
+
+  @override
+  Stream<List<Map<String, dynamic>>> getRoomMessageMutationsStream({required String roomId}) {
+    return client.from('message_mutations').stream(primaryKey: <String>['id']).eq('room_id', roomId).order('created_at', ascending: true);
+  }
+
+  @override
+  Future<void> acknowledgeRoomMessageMutations({required String roomId}) async {
+    try {
+      await client.rpc<void>(
+        'acknowledge_room_message_mutations',
+        params: <String, dynamic>{'p_room_id': roomId},
+      );
+    } on Exception catch (e) {
+      if (kDebugMode) {
+        print('Erreur acknowledgeRoomMessageMutations: $e');
+      }
+    }
   }
 }

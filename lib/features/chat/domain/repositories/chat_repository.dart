@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:dart_either/dart_either.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/encrypted_media_attachment.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_entity.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/entities/message_reply_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/entities/pinned_message_entity.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/params.dart';
 import 'package:rose_gold_app_messenger/features/core/errors/failures.dart';
@@ -31,7 +32,10 @@ abstract class ChatRepository {
     required String messageId,
     required String storagePath,
   });
-  Future<void> markLocalMediaAsDeleted({required String messageId});
+  Future<void> markLocalMediaAsDeleted({
+    required String messageId,
+    String? storagePath,
+  });
   Future<Either<Failure, ({PinnedMessageEntity? pinnedMessage, bool isRoomOwner})>> getRoomPinInfo({
     required String roomId,
   });
@@ -40,4 +44,22 @@ abstract class ChatRepository {
     PinnedMessageEntity? pinnedMessage,
   });
   Future<Either<Failure, void>> clearRoomHistory({required String roomId});
+  Future<Either<Failure, void>> editMessage({
+    required String roomId,
+    required String messageId,
+    required String newPlainText,
+    required String keyFingerprint,
+    EncryptedMediaAttachment? existingAttachment,
+    MessageReplyEntity? existingReplyTo,
+  });
+  Future<Either<Failure, void>> deleteMessage({
+    required String roomId,
+    required String messageId,
+    String? storagePath,
+  });
+  Stream<List<Map<String, dynamic>>> getRoomMessageMutationsStream({required String roomId});
+  Future<void> syncRoomMessageMutations({
+    required String roomId,
+    required List<Map<String, dynamic>> mutationRows,
+  });
 }

@@ -66,7 +66,9 @@ class MessageViewModel {
     return null;
   }
 
-  bool get hasMedia => attachment != null;
+  bool get isEdited => entity.isEdited;
+  bool get isDeleted => entity.isDeleted;
+  bool get hasMedia => !isDeleted && attachment != null;
   bool get isMediaDeleted => attachment?.isDeleted ?? false;
   bool get isImage => !isMediaDeleted && (attachment?.mimeType.startsWith('image/') ?? false);
   bool get isVideo => !isMediaDeleted && (attachment?.mimeType.startsWith('video/') ?? false);

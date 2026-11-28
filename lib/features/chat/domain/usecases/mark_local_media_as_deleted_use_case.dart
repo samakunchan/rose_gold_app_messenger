@@ -5,7 +5,10 @@ class MarkLocalMediaAsDeletedUseCase {
 
   final ChatRepository repository;
 
-  Future<void> call({required String messageId}) {
-    return repository.markLocalMediaAsDeleted(messageId: messageId);
+  Future<void> call({required String messageId, String? storagePath}) {
+    return repository.markLocalMediaAsDeleted(
+      messageId: messageId,
+      storagePath: storagePath,
+    );
   }
 }
