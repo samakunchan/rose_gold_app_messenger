@@ -9,6 +9,7 @@ import 'package:rose_gold_app_messenger/features/core/database/app_database.dart
 import 'package:rose_gold_app_messenger/features/feedback/di/feedback_d_i.dart';
 import 'package:rose_gold_app_messenger/features/media/presentation/di/media_d_i.dart';
 import 'package:rose_gold_app_messenger/features/moderation/presentation/di/moderation_d_i.dart';
+import 'package:rose_gold_app_messenger/features/notifications/presentation/di/notifications_d_i.dart';
 import 'package:rose_gold_app_messenger/features/presences/presentation/di/presences_d_i.dart';
 import 'package:rose_gold_app_messenger/features/profile/presentation/di/profile_d_i.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/di/rooms_d_i.dart';
@@ -31,6 +32,7 @@ Future<void> initDI() async {
         'local_font_size',
         'local_font_family',
         'local_language',
+        'local_invitation_notifications',
         'chat_cleared_timestamps',
       },
     ),
@@ -59,4 +61,5 @@ Future<void> initDI() async {
   initSettingsDI();
   initProfileDI();
   initMediaDI();
+  initNotificationsDI();
 }

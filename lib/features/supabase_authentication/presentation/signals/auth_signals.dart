@@ -1,11 +1,15 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:dart_either/dart_either.dart';
 import 'package:flutter/foundation.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
 import 'package:rose_gold_app_messenger/features/core/errors/failures.dart';
+import 'package:rose_gold_app_messenger/features/notifications/presentation/signals/push_notifications_signals.dart';
 import 'package:rose_gold_app_messenger/features/presences/presentation/signals/user_presence_signals.dart';
 import 'package:rose_gold_app_messenger/features/profile/presentation/signals/profile_signals.dart';
+import 'package:rose_gold_app_messenger/features/rooms/presentation/signals/room_invitations_signals.dart';
+import 'package:rose_gold_app_messenger/features/settings/presentation/signals/invitation_notifications_signals.dart';
 import 'package:rose_gold_app_messenger/features/supabase_authentication/domain/entities/auth_session_entity.dart';
 import 'package:rose_gold_app_messenger/features/supabase_authentication/domain/entities/credential_remembered_entity.dart';
 import 'package:rose_gold_app_messenger/features/supabase_authentication/domain/usecases/get_remembered_credentials.dart';
@@ -115,6 +119,7 @@ class AuthSignals {
             username: currentAuthSession.value!.username,
             device: Platform.operatingSystem,
           );
+          _initPushNotificationsForUser(currentAuthSession.value!.userId);
         }
       },
     );
@@ -125,6 +130,10 @@ class AuthSignals {
   Future<void> signOut() async {
     isLoading.value = true;
     authError.value = null;
+
+    if (kGetIt.isRegistered<PushNotificationsSignals>()) {
+      await kGetIt<PushNotificationsSignals>().unregisterCurrentDevice();
+    }
 
     final Either<Failure, void> result = await signOutUseCase();
 
@@ -151,6 +160,9 @@ class AuthSignals {
         await checkSavedCredentials();
         await userPresenceSignals.leaveGlobalChannel();
         kGetIt<ProfileSignals>().stopListeningRealtime();
+        if (kGetIt.isRegistered<RoomInvitationsSignals>()) {
+          unawaited(kGetIt<RoomInvitationsSignals>().stopListening());
+        }
       },
     );
     isLoading.value = false;
@@ -187,6 +199,7 @@ class AuthSignals {
             username: currentAuthSession.value!.username,
             device: Platform.operatingSystem,
           );
+          _initPushNotificationsForUser(currentAuthSession.value!.userId);
         }
       },
     );
@@ -324,6 +337,9 @@ class AuthSignals {
   }
 
   Future<void> deleteAppMessengerAccount() async {
+    if (kGetIt.isRegistered<PushNotificationsSignals>()) {
+      await kGetIt<PushNotificationsSignals>().unregisterCurrentDevice();
+    }
     final Either<Failure, bool> result = await deleteAccountUseCase();
 
     await result.fold(
@@ -347,6 +363,20 @@ class AuthSignals {
         userConnectedTag.value = null;
         await userPresenceSignals.leaveGlobalChannel();
       },
+    );
+  }
+
+  void _initPushNotificationsForUser(String userId) {
+    if (!kGetIt.isRegistered<PushNotificationsSignals>()) {
+      return;
+    }
+    final bool invitationPref = !kGetIt.isRegistered<InvitationNotificationsSignals>() ||
+        kGetIt<InvitationNotificationsSignals>().isEnabled.value;
+    unawaited(
+      kGetIt<PushNotificationsSignals>().initializeForUser(
+        userId: userId,
+        invitationNotificationsEnabled: invitationPref,
+      ),
     );
   }
 }

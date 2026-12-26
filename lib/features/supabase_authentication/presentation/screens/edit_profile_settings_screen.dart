@@ -6,6 +6,7 @@ import 'package:rose_gold_app_messenger/features/core/di/injection_container.dar
 import 'package:rose_gold_app_messenger/features/core/errors/failures.dart';
 import 'package:rose_gold_app_messenger/features/core/errors/show_errors_sheet.dart';
 import 'package:rose_gold_app_messenger/features/media/domain/entities/picked_media.dart';
+import 'package:rose_gold_app_messenger/features/media/domain/usecases/delete_public_avatar_use_case.dart';
 import 'package:rose_gold_app_messenger/features/media/domain/usecases/upload_public_avatar_use_case.dart';
 import 'package:rose_gold_app_messenger/features/media/presentation/widgets/app_media_picker_bottom_sheet.dart';
 import 'package:rose_gold_app_messenger/features/profile/presentation/signals/profile_signals.dart';
@@ -245,6 +246,9 @@ class _EditProfileSettingScreenState extends State<EditProfileSettingScreen> {
     if (!success && profileSignals.errorMessage.value != null) {
       showErrorSheet(context: context, title: 'Erreur', message: profileSignals.errorMessage.value!);
     } else if (success) {
+      if (_avatarRemoved && kGetIt.isRegistered<DeletePublicAvatarUseCase>()) {
+        unawaited(kGetIt<DeletePublicAvatarUseCase>()());
+      }
       if (finalAvatarUrl != null) {
         authSignals.userConnectedAvatarUrl.value = finalAvatarUrl;
       }

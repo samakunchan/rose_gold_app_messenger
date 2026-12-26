@@ -33,9 +33,7 @@ class _RoomsScreenState extends State<RoomsScreen> {
     if (authSignals.currentAuthSession.value != null) {
       final String userId = authSignals.currentAuthSession.value!.userId;
       unawaited(kGetIt<ProfileSignals>().fetchProfile(userId: userId));
-      unawaited(
-        kGetIt<RoomInvitationsSignals>().receiveInvitation(invitedUserId: userId),
-      );
+      unawaited(kGetIt<RoomInvitationsSignals>().receiveInvitation(invitedUserId: userId));
       unawaited(kGetIt<ChatSignals>().initializeKeys());
       kGetIt<ChatSignals>().startListeningToUnreadMessages();
     }
