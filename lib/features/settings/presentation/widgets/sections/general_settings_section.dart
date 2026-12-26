@@ -21,7 +21,7 @@ class GeneralSettingsSection extends AbstractSettingsSection {
 
     return SignalBuilder(
       builder: (_) {
-        final bool invitationNotificationsEnabled = invitationNotificationsSignals.isEnabled.value;
+        final bool notificationsEnabled = invitationNotificationsSignals.isEnabled.value;
 
         return SettingsSection(
           title: const Text('Général'),
@@ -41,14 +41,7 @@ class GeneralSettingsSection extends AbstractSettingsSection {
             SettingsTile.switchTile(
               leading: const Icon(Icons.notifications_outlined),
               title: const Text('Notifications'),
-              initialValue: true,
-              onToggle: (bool value) {},
-            ),
-            SettingsTile.switchTile(
-              leading: const Icon(Icons.mail_outline_rounded),
-              title: const Text('Notifications d’invitations'),
-              description: const Text('Afficher une alerte lors d’une invitation dans un salon'),
-              initialValue: invitationNotificationsEnabled,
+              initialValue: notificationsEnabled,
               onToggle: (bool value) {
                 unawaited(invitationNotificationsSignals.setEnabled(enabled: value));
               },
