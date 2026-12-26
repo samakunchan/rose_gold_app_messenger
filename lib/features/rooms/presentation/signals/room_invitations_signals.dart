@@ -48,7 +48,15 @@ class RoomInvitationsSignals {
 
   final Signal<List<RoomInvitationViewModel>> invitations = signal<List<RoomInvitationViewModel>>(<RoomInvitationViewModel>[]);
 
+  final StreamController<RoomInvitationViewModel> _incomingInvitationController =
+      StreamController<RoomInvitationViewModel>.broadcast();
+
+  Stream<RoomInvitationViewModel> get incomingInvitations => _incomingInvitationController.stream;
+
   StreamSubscription<List<RoomInvitationEntity>>? _invitationsSubscription;
+  String? _subscribedUserId;
+  bool _hasLoadedInitialSnapshot = false;
+  final Set<String> _knownPendingIds = <String>{};
 
   Future<void> sendInvitation({required String roomId, required String invitedUserId}) async {
     isLoading.value = true;
@@ -160,11 +168,40 @@ class RoomInvitationsSignals {
     );
   }
 
-  Future<void> receiveInvitation({required String invitedUserId}) async {
+  Future<void> receiveInvitation({required String invitedUserId, bool forceRestart = false}) async {
+    if (!forceRestart && _subscribedUserId == invitedUserId && _invitationsSubscription != null) {
+      return;
+    }
+
     await _invitationsSubscription?.cancel();
+    _subscribedUserId = invitedUserId;
+    _hasLoadedInitialSnapshot = false;
+    _knownPendingIds.clear();
+
     _invitationsSubscription = receiveInvitationUseCase().listen(
-      (List<RoomInvitationEntity> invitationEntity) {
-        invitations.value = invitationEntity.map(RoomInvitationViewModel.new).toList();
+      (List<RoomInvitationEntity> invitationEntities) {
+        final List<RoomInvitationViewModel> viewModels = invitationEntities.map(RoomInvitationViewModel.new).toList();
+        invitations.value = viewModels;
+
+        final Set<String> currentIds = viewModels.map((RoomInvitationViewModel item) => item.id).toSet();
+
+        if (!_hasLoadedInitialSnapshot) {
+          _hasLoadedInitialSnapshot = true;
+          _knownPendingIds
+            ..clear()
+            ..addAll(currentIds);
+          return;
+        }
+
+        for (final RoomInvitationViewModel item in viewModels) {
+          if (!_knownPendingIds.contains(item.id)) {
+            _incomingInvitationController.add(item);
+          }
+        }
+
+        _knownPendingIds
+          ..clear()
+          ..addAll(currentIds);
       },
       onError: (Object error) {
         if (kDebugMode) {
@@ -172,5 +209,14 @@ class RoomInvitationsSignals {
         }
       },
     );
+  }
+
+  Future<void> stopListening() async {
+    await _invitationsSubscription?.cancel();
+    _invitationsSubscription = null;
+    _subscribedUserId = null;
+    _hasLoadedInitialSnapshot = false;
+    _knownPendingIds.clear();
+    invitations.value = <RoomInvitationViewModel>[];
   }
 }

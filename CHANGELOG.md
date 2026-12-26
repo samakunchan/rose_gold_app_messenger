@@ -1,5 +1,31 @@
 # CHANGELOG rose_gold_app_messenger
 
+## 🚀 0.13.0 - 26/12/2026
+
+### Added
+
+- Added `DeletePublicAvatarUseCase` to remove profile and room avatar files directly from Supabase Storage when deleted by the user.
+- Added in-chat real-time invitation notification bottom sheet (`InvitationNotificationSheet`) styled after `showErrorSheet` with Accept, Decline, and View Invitation actions, plus sequential queuing in `ChatScreen`.
+- Added notification preference persistence and synchronization (`InvitationNotificationsDataSource`, `InvitationNotificationsRepository`, `SetInvitationNotificationsUseCase`, `InvitationNotificationsSignals`, and `NotificationStatus` enum `NOTIFICATIONS_ON` / `NOTIFICATIONS_OFF`).
+- Added standalone Clean Architecture `notifications` feature (`lib/features/notifications/`) powered by `firebase_core` and `firebase_messaging` (`FcmDataSource`, `PushTokenRemoteDataSource`, `PushNotificationsRepository`, use cases, `PushNotificationsSignals`, and DI).
+- Added cross-platform FlutterFire setup (`firebase_options.dart` for Android, iOS, and macOS), Android high-importance notification channels (`general_notifications` and `room_invitations`) in `MainActivity.kt`, and iOS `UIBackgroundModes` (`fetch`, `remote-notification`).
+- Added `PUSH_NOTIFICATION.md` documentation guide and unit/widget tests covering deterministic avatar cleanup, in-chat invitation notifications, and FCM push token lifecycle.
+
+### Changed
+
+- Updated `MediaStorageDataSourceImpl.uploadPublicAvatar` to overwrite user and room avatars in-place (`avatar.<ext>` / `room_<id>.<ext>` with `upsert: true`), purge stale avatar files, and append `?v=<timestamp>` cache-busting parameters.
+- Updated `RoomInvitationsSignals.receiveInvitation` with single-subscription idempotency, initial snapshot filtering, and `incomingInvitations` broadcast stream for newly received invitations.
+- Unified the notification controls in `GeneralSettingsSection` into a single reactive `Notifications` switch synced with `public.user_push_tokens` and updated GDPR data export with `notification_status`.
+- Updated Supabase backend (`schema.sql`, `send-invitation-push` Edge Function, and `main` worker router) with `public.notification_status` enum, `public.user_push_tokens` table + RLS, `trg_claim_device_push_token`, `trg_notify_room_invitation_push` (`pg_net`), and FCM HTTP v1 delivery.
+
+### Fixed
+
+- Fixed orphaned avatar images accumulating in Supabase Storage whenever a user updated or removed their profile or room avatar.
+- Fixed push notification preference sync after hot reload by resolving `currentAuthenticatedUserId` directly from `SupabaseClient` and upserting into `public.user_push_tokens`.
+- Fixed Apple platform FCM token retrieval by verifying `getAPNSToken()` readiness on iOS and macOS before requesting the FCM token.
+
+---
+
 ## 🚀 0.12.0 - 28/11/2026
 
 ### Added

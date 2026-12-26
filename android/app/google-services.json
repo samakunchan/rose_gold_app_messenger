@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "237420662566",
+    "project_id": "rosegoldappmessenger",
+    "storage_bucket": "rosegoldappmessenger.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:237420662566:android:b6d620326f2233d587fbe7",
+        "android_client_info": {
+          "package_name": "com.papanguesoft.rose_gold_app_messenger"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDu0AVsQO5bNKnuMIHZf6vWtozHFI6M4nc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

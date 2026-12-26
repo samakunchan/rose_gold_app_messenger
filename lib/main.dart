@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -7,7 +9,9 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
 import 'package:rose_gold_app_messenger/features/core/security/secure_local_storage.dart';
+import 'package:rose_gold_app_messenger/features/notifications/data/datasources/fcm_data_source.dart';
 import 'package:rose_gold_app_messenger/features/supabase_authentication/presentation/signals/auth_signals.dart';
+import 'package:rose_gold_app_messenger/firebase_options.dart';
 import 'package:rose_gold_app_messenger/main_app.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -16,6 +20,18 @@ import 'package:timeago/timeago.dart' as timeago;
 void main() async {
   await dotenv.load();
   WidgetsFlutterBinding.ensureInitialized();
+
+  /// Firebase initialization (Android, iOS, macOS via FlutterFire)
+  if (!kIsWeb && (Platform.isAndroid || Platform.isIOS || Platform.isMacOS)) {
+    try {
+      await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+    } on Object catch (e) {
+      if (kDebugMode) {
+        print('Initialisation Firebase ignorée: $e');
+      }
+    }
+  }
 
   /// Supprime les logs dans la console.
   SignalsObserver.instance = null;

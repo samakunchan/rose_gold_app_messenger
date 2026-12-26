@@ -12,6 +12,7 @@ import 'package:rose_gold_app_messenger/features/media/data/datasources/media_st
 import 'package:rose_gold_app_messenger/features/media/data/repositories/media_repository_impl.dart';
 import 'package:rose_gold_app_messenger/features/media/domain/entities/picked_media.dart';
 import 'package:rose_gold_app_messenger/features/media/domain/repositories/media_repository.dart';
+import 'package:rose_gold_app_messenger/features/media/domain/usecases/delete_public_avatar_use_case.dart';
 import 'package:rose_gold_app_messenger/features/media/domain/usecases/pick_image_use_case.dart';
 import 'package:rose_gold_app_messenger/features/media/domain/usecases/pick_video_use_case.dart';
 import 'package:rose_gold_app_messenger/features/media/domain/usecases/save_image_to_gallery_use_case.dart';
@@ -30,6 +31,9 @@ class FakeMediaPickerDataSource extends MediaPickerDataSource {
 }
 
 class FakeMediaStorageDataSource extends MediaStorageDataSource {
+  String? lastDeletedPrefix;
+  bool deleteCalled = false;
+
   @override
   Future<String> uploadPublicAvatar({
     required Uint8List bytes,
@@ -37,6 +41,12 @@ class FakeMediaStorageDataSource extends MediaStorageDataSource {
     String? mimeType,
     String? customPrefix,
   }) async => '';
+
+  @override
+  Future<void> deletePublicAvatar({String? customPrefix}) async {
+    deleteCalled = true;
+    lastDeletedPrefix = customPrefix;
+  }
 }
 
 class FakeMediaGalleryDataSource extends MediaGalleryDataSource {
@@ -77,6 +87,8 @@ class FakeMediaRepository implements MediaRepository {
   Failure? stubSaveGalleryFailure;
   Uint8List? lastSavedBytes;
   String? lastSavedFileName;
+  bool deleteAvatarCalled = false;
+  String? lastDeletedAvatarPrefix;
 
   @override
   Future<Either<Failure, PickedMedia?>> pickImageFromCamera({int imageQuality = 85}) async {
@@ -104,6 +116,13 @@ class FakeMediaRepository implements MediaRepository {
       return Right<Failure, String>(stubUploadedUrl!);
     }
     return const Left<Failure, String>(ServerFailure());
+  }
+
+  @override
+  Future<Either<Failure, void>> deletePublicAvatar({String? customPrefix}) async {
+    deleteAvatarCalled = true;
+    lastDeletedAvatarPrefix = customPrefix;
+    return const Right<Failure, void>(null);
   }
 
   @override
@@ -274,5 +293,61 @@ void main() {
       ifLeft: (Failure failure) => expect(failure, isA<BadRequestFailure>()),
       ifRight: (_) => fail('Expected BadRequestFailure'),
     );
+  });
+
+  test('MediaStorageDataSourceImpl.buildAvatarFileName uses fixed deterministic names', () {
+    expect(MediaStorageDataSourceImpl.buildAvatarFileName(fileExtension: '.PNG'), equals('avatar.png'));
+    expect(MediaStorageDataSourceImpl.buildAvatarFileName(fileExtension: 'jpg'), equals('avatar.jpg'));
+    expect(MediaStorageDataSourceImpl.buildAvatarFileName(fileExtension: ''), equals('avatar.jpg'));
+    expect(
+      MediaStorageDataSourceImpl.buildAvatarFileName(fileExtension: 'webp', customPrefix: 'room_42'),
+      equals('room_42.webp'),
+    );
+  });
+
+  test('MediaStorageDataSourceImpl.selectStaleAvatarPaths cleans old user avatars without touching room avatars', () {
+    final List<String> existing = <String>[
+      'avatar.png',
+      'avatar.jpg',
+      '1732781234_999123.jpg',
+      'room_42.jpg',
+      'room_42_1732781234_111.png',
+    ];
+
+    // Remplacement de l'avatar profil par avatar.png : supprime avatar.jpg et l'ancien timestampé, garde les rooms
+    final List<String> staleProfile = MediaStorageDataSourceImpl.selectStaleAvatarPaths(
+      userId: 'user-1',
+      existingFileNames: existing,
+      keepFileName: 'avatar.png',
+    );
+    expect(staleProfile, equals(<String>['user-1/avatar.jpg', 'user-1/1732781234_999123.jpg']));
+
+    // Suppression complète de l'avatar profil : supprime tous les avatars profil, garde les rooms
+    final List<String> deleteAllProfile = MediaStorageDataSourceImpl.selectStaleAvatarPaths(
+      userId: 'user-1',
+      existingFileNames: existing,
+      keepFileName: null,
+    );
+    expect(deleteAllProfile, equals(<String>['user-1/avatar.png', 'user-1/avatar.jpg', 'user-1/1732781234_999123.jpg']));
+
+    // Remplacement de l'avatar du salon room_42 par room_42.jpg : supprime l'ancien room_42_*, garde le profil
+    final List<String> staleRoom = MediaStorageDataSourceImpl.selectStaleAvatarPaths(
+      userId: 'user-1',
+      existingFileNames: existing,
+      keepFileName: 'room_42.jpg',
+      customPrefix: 'room_42',
+    );
+    expect(staleRoom, equals(<String>['user-1/room_42_1732781234_111.png']));
+  });
+
+  test('DeletePublicAvatarUseCase delegates to repository', () async {
+    final FakeMediaRepository repo = FakeMediaRepository();
+    final DeletePublicAvatarUseCase useCase = DeletePublicAvatarUseCase(repository: repo);
+
+    final Either<Failure, void> result = await useCase();
+
+    expect(result.isRight, isTrue);
+    expect(repo.deleteAvatarCalled, isTrue);
+    expect(repo.lastDeletedAvatarPrefix, isNull);
   });
 }

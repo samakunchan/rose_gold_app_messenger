@@ -144,6 +144,9 @@ class GdprDataSourceImpl implements GdprDataSource {
       'local_preferences': <String, dynamic>{
         'theme_mode': preferences.getString('local_theme_mode') ?? 'system',
         'language': preferences.getString('local_language') ?? 'fr',
+        'notification_status': (preferences.getBool('local_invitation_notifications') ?? true)
+            ? 'NOTIFICATIONS_ON'
+            : 'NOTIFICATIONS_OFF',
       },
     };
 
