@@ -137,7 +137,7 @@ class GdprDataSourceImpl implements GdprDataSource {
       'room_invitations': formattedInvitations,
       'sent_messages': exportedMessages,
       'message_reactions': reactions,
-      'moderation': <String, dynamic>{
+      'security': <String, dynamic>{
         'blocked_users': blockedUsers,
         'submitted_reports': reports,
       },

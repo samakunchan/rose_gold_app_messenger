@@ -1,18 +1,18 @@
 import 'package:dart_either/dart_either.dart';
 import 'package:flutter/foundation.dart';
 import 'package:rose_gold_app_messenger/features/core/errors/failures.dart';
-import 'package:rose_gold_app_messenger/features/moderation/domain/entities/blocked_user_entity.dart';
-import 'package:rose_gold_app_messenger/features/moderation/domain/usecases/block_user_use_case.dart';
-import 'package:rose_gold_app_messenger/features/moderation/domain/usecases/get_blocked_users_use_case.dart';
-import 'package:rose_gold_app_messenger/features/moderation/domain/usecases/params.dart';
-import 'package:rose_gold_app_messenger/features/moderation/domain/usecases/report_invitation_use_case.dart';
-import 'package:rose_gold_app_messenger/features/moderation/domain/usecases/report_message_use_case.dart';
-import 'package:rose_gold_app_messenger/features/moderation/domain/usecases/report_room_use_case.dart';
-import 'package:rose_gold_app_messenger/features/moderation/domain/usecases/unblock_user_use_case.dart';
-import 'package:rose_gold_app_messenger/features/moderation/presentation/view_models/blocked_user_view_model.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/entities/blocked_user_entity.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/usecases/block_user_use_case.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/usecases/get_blocked_users_use_case.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/usecases/params.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/usecases/report_invitation_use_case.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/usecases/report_message_use_case.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/usecases/report_room_use_case.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/usecases/unblock_user_use_case.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/view_models/blocked_user_view_model.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
-class ModerationSignals {
+class SecuritySignals {
   new({
     required this.getBlockedUsersUseCase,
     required this.blockUserUseCase,

@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
-import 'package:rose_gold_app_messenger/features/moderation/presentation/signals/moderation_signals.dart';
-import 'package:rose_gold_app_messenger/features/moderation/presentation/view_models/blocked_user_view_model.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/widgets/monogram_user.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/signals/security_signals.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/view_models/blocked_user_view_model.dart';
 import 'package:rose_gold_app_messenger/themes/themes_all_export.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
@@ -19,21 +19,21 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(kGetIt<ModerationSignals>().fetchBlockedUsers());
+    unawaited(kGetIt<SecuritySignals>().fetchBlockedUsers());
   }
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final ModerationSignals moderationSignals = kGetIt<ModerationSignals>();
+    final SecuritySignals securitySignals = kGetIt<SecuritySignals>();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Utilisateurs bloqués')),
       body: SafeArea(
         child: SignalBuilder(
           builder: (_) {
-            final bool isLoading = moderationSignals.isLoading.value;
-            final List<BlockedUserViewModel> blockedUsers = moderationSignals.blockedUsers.value;
+            final bool isLoading = securitySignals.isLoading.value;
+            final List<BlockedUserViewModel> blockedUsers = securitySignals.blockedUsers.value;
 
             if (isLoading && blockedUsers.isEmpty) {
               return const Center(child: CircularProgressIndicator());
@@ -100,7 +100,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                         ),
                         OutlinedButton(
                           onPressed: () async {
-                            final bool success = await moderationSignals.unblockUser(
+                            final bool success = await securitySignals.unblockUser(
                               blockedUserId: user.blockedUserId,
                             );
                             if (success && context.mounted) {

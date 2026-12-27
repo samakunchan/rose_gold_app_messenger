@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
-import 'package:rose_gold_app_messenger/features/moderation/presentation/signals/moderation_signals.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/signals/room_members_signals.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/signals/security_signals.dart';
 import 'package:rose_gold_app_messenger/themes/themes_all_export.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
@@ -67,7 +67,7 @@ class _ReportRoomBottomSheetState extends State<ReportRoomBottomSheet> {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final ModerationSignals moderationSignals = kGetIt<ModerationSignals>();
+    final SecuritySignals securitySignals = kGetIt<SecuritySignals>();
     final String ownerDisplay = (widget.ownerUsername != null && widget.ownerUsername!.trim().isNotEmpty)
         ? ' (${widget.ownerUsername!.trim()})'
         : '';
@@ -84,7 +84,7 @@ class _ReportRoomBottomSheetState extends State<ReportRoomBottomSheet> {
             final String currentReason = _selectedReason.value;
             final bool shouldLeave = _leaveRoom.value;
             final bool shouldBlock = _blockOwner.value;
-            final bool isLoading = moderationSignals.isLoading.value;
+            final bool isLoading = securitySignals.isLoading.value;
 
             return Column(
               mainAxisSize: .min,
@@ -164,11 +164,11 @@ class _ReportRoomBottomSheetState extends State<ReportRoomBottomSheet> {
   }
 
   Future<void> _submitReport() async {
-    final ModerationSignals moderationSignals = kGetIt<ModerationSignals>();
+    final SecuritySignals securitySignals = kGetIt<SecuritySignals>();
     final bool shouldLeave = _leaveRoom.value;
     final bool shouldBlock = _blockOwner.value;
 
-    final bool success = await moderationSignals.reportRoom(
+    final bool success = await securitySignals.reportRoom(
       reportedUserId: widget.ownerId ?? '',
       roomId: widget.roomId,
       reason: _selectedReason.value,

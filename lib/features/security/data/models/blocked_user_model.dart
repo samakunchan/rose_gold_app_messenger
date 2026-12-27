@@ -1,5 +1,5 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:rose_gold_app_messenger/features/moderation/domain/entities/blocked_user_entity.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/entities/blocked_user_entity.dart';
 
 part 'blocked_user_model.freezed.dart';
 part 'blocked_user_model.g.dart';

@@ -1,15 +1,15 @@
 import 'package:dart_either/dart_either.dart';
 import 'package:rose_gold_app_messenger/features/core/errors/failures.dart';
-import 'package:rose_gold_app_messenger/features/moderation/data/datasources/moderation_remote_data_source.dart';
-import 'package:rose_gold_app_messenger/features/moderation/data/models/blocked_user_model.dart';
-import 'package:rose_gold_app_messenger/features/moderation/domain/entities/blocked_user_entity.dart';
-import 'package:rose_gold_app_messenger/features/moderation/domain/repositories/moderation_repository.dart';
-import 'package:rose_gold_app_messenger/features/moderation/domain/usecases/params.dart';
+import 'package:rose_gold_app_messenger/features/security/data/datasources/security_remote_data_source.dart';
+import 'package:rose_gold_app_messenger/features/security/data/models/blocked_user_model.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/entities/blocked_user_entity.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/repositories/security_repository.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/usecases/params.dart';
 
-class ModerationRepositoryImpl implements ModerationRepository {
+class SecurityRepositoryImpl implements SecurityRepository {
   new({required this.remoteDataSource});
 
-  final ModerationRemoteDataSource remoteDataSource;
+  final SecurityRemoteDataSource remoteDataSource;
 
   @override
   Future<Either<Failure, List<BlockedUserEntity>>> getBlockedUsers() async {

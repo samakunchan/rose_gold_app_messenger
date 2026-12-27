@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/view_models/message_view_model.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
-import 'package:rose_gold_app_messenger/features/moderation/presentation/signals/moderation_signals.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/signals/security_signals.dart';
 import 'package:rose_gold_app_messenger/themes/themes_all_export.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
@@ -55,12 +55,12 @@ class _ReportMessageBottomSheetState extends State<ReportMessageBottomSheet> {
     super.dispose();
   }
 
-  Future<void> _submitReport(BuildContext context, ModerationSignals moderationSignals) async {
+  Future<void> _submitReport(BuildContext context, SecuritySignals securitySignals) async {
     if (_selectedReason == null) {
       return;
     }
 
-    final bool success = await moderationSignals.reportMessage(
+    final bool success = await securitySignals.reportMessage(
       reportedUserId: widget.message.senderId,
       roomId: widget.roomId,
       messageId: widget.message.id,
@@ -85,7 +85,7 @@ class _ReportMessageBottomSheetState extends State<ReportMessageBottomSheet> {
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(moderationSignals.errorMessage.value ?? 'Erreur lors du signalement du message'),
+          content: Text(securitySignals.errorMessage.value ?? 'Erreur lors du signalement du message'),
           backgroundColor: Theme.of(context).colorScheme.error,
           behavior: SnackBarBehavior.floating,
         ),
@@ -96,7 +96,7 @@ class _ReportMessageBottomSheetState extends State<ReportMessageBottomSheet> {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final ModerationSignals moderationSignals = kGetIt<ModerationSignals>();
+    final SecuritySignals securitySignals = kGetIt<SecuritySignals>();
 
     return Padding(
       padding: .only(
@@ -227,9 +227,9 @@ class _ReportMessageBottomSheetState extends State<ReportMessageBottomSheet> {
             ),
             SignalBuilder(
               builder: (_) {
-                final bool isSubmitting = moderationSignals.isLoading.value;
+                final bool isSubmitting = securitySignals.isLoading.value;
                 return ElevatedButton(
-                  onPressed: _selectedReason == null || isSubmitting ? null : () => _submitReport(context, moderationSignals),
+                  onPressed: _selectedReason == null || isSubmitting ? null : () => _submitReport(context, securitySignals),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: theme.colorScheme.error,
                     foregroundColor: theme.colorScheme.onError,

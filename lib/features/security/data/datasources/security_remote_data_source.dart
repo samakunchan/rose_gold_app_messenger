@@ -1,7 +1,7 @@
-import 'package:rose_gold_app_messenger/features/moderation/data/models/blocked_user_model.dart';
+import 'package:rose_gold_app_messenger/features/security/data/models/blocked_user_model.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-abstract class ModerationRemoteDataSource {
+abstract class SecurityRemoteDataSource {
   Future<List<BlockedUserModel>> getBlockedUsers();
   Future<bool> blockUser({required String blockedUserId});
   Future<bool> unblockUser({required String blockedUserId});
@@ -31,7 +31,7 @@ abstract class ModerationRemoteDataSource {
   });
 }
 
-class ModerationRemoteDataSourceImpl implements ModerationRemoteDataSource {
+class SecurityRemoteDataSourceImpl implements SecurityRemoteDataSource {
   new({required this.client});
 
   final SupabaseClient client;

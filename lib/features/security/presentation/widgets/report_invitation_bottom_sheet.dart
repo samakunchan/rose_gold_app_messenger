@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
-import 'package:rose_gold_app_messenger/features/moderation/presentation/signals/moderation_signals.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/view_models/room_invitation_view_model.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/signals/security_signals.dart';
 import 'package:rose_gold_app_messenger/themes/themes_all_export.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
@@ -35,7 +35,7 @@ class _ReportInvitationBottomSheetState extends State<ReportInvitationBottomShee
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final ModerationSignals moderationSignals = kGetIt<ModerationSignals>();
+    final SecuritySignals securitySignals = kGetIt<SecuritySignals>();
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -48,7 +48,7 @@ class _ReportInvitationBottomSheetState extends State<ReportInvitationBottomShee
           builder: (_) {
             final String currentReason = _selectedReason.value;
             final bool shouldBlock = _blockUser.value;
-            final bool isLoading = moderationSignals.isLoading.value;
+            final bool isLoading = securitySignals.isLoading.value;
 
             return Column(
               mainAxisSize: .min,
@@ -114,9 +114,9 @@ class _ReportInvitationBottomSheetState extends State<ReportInvitationBottomShee
   }
 
   Future<void> _submitReport() async {
-    final ModerationSignals moderationSignals = kGetIt<ModerationSignals>();
+    final SecuritySignals securitySignals = kGetIt<SecuritySignals>();
 
-    final bool success = await moderationSignals.reportInvitation(
+    final bool success = await securitySignals.reportInvitation(
       reportedUserId: widget.invitation.inviterId,
       roomId: widget.invitation.roomId,
       invitationId: widget.invitation.id,

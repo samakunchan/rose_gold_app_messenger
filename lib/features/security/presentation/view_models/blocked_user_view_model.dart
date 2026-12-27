@@ -1,6 +1,6 @@
 import 'dart:ui';
 
-import 'package:rose_gold_app_messenger/features/moderation/domain/entities/blocked_user_entity.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/entities/blocked_user_entity.dart';
 import 'package:timeago/timeago.dart' as timeago;
 
 class BlockedUserViewModel {

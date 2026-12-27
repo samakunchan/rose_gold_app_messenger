@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:rose_gold_app_messenger/features/moderation/presentation/widgets/report_room_bottom_sheet.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/screens/edit_room_screen.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/view_models/room_view_model.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/widgets/report_room_bottom_sheet.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
 class RoomAppBar extends SignalWidget implements PreferredSizeWidget {
