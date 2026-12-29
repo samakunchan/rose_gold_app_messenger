@@ -1,4 +1,5 @@
 import 'package:rose_gold_app_messenger/features/security/data/models/blocked_user_model.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/entities/room_member_trust_entity.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/entities/room_security_bot_entity.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/entities/user_trust_score_entity.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -7,6 +8,12 @@ abstract class SecurityRemoteDataSource {
   Future<({String publicKey, int cleanThreshold, int trustRecoveryThreshold})?> getSecurityBotConfig();
   Stream<RoomSecurityBotEntity?> watchRoomSecurityBot({required String roomId});
   Stream<UserTrustScoreEntity?> watchMyTrustScore();
+  Future<List<RoomMemberTrustEntity>> getRoomMembersTrustScores({required String roomId});
+  Future<bool> setMemberTrustLevel({
+    required String roomId,
+    required String targetUserId,
+    required int trustLevel,
+  });
   Future<bool> setRoomSecurityBotEnabled({required String roomId, required bool enabled});
   Future<List<BlockedUserModel>> getBlockedUsers();
   Future<bool> blockUser({required String blockedUserId});
@@ -142,6 +149,45 @@ class SecurityRemoteDataSourceImpl implements SecurityRemoteDataSource {
       params: <String, dynamic>{
         'p_room_id': roomId,
         'p_enabled': enabled,
+      },
+    );
+
+    return true;
+  }
+
+  @override
+  Future<List<RoomMemberTrustEntity>> getRoomMembersTrustScores({required String roomId}) async {
+    final List<dynamic> rows = await client.rpc<List<dynamic>>(
+      'get_room_members_trust_scores',
+      params: <String, dynamic>{'p_room_id': roomId},
+    );
+
+    return rows.whereType<Map<String, dynamic>>().map((Map<String, dynamic> row) {
+      final String? restrictedRaw = row['restricted_until'] as String?;
+      return RoomMemberTrustEntity(
+        userId: row['user_id'] as String,
+        username: row['username'] as String?,
+        userTag: row['user_tag'] as String?,
+        avatarUrl: row['avatar_url'] as String?,
+        role: (row['role'] as String?) ?? 'member',
+        trustLevel: (row['trust_level'] as num?)?.toInt() ?? 5,
+        restrictedUntil: restrictedRaw != null ? DateTime.tryParse(restrictedRaw)?.toUtc() : null,
+      );
+    }).toList();
+  }
+
+  @override
+  Future<bool> setMemberTrustLevel({
+    required String roomId,
+    required String targetUserId,
+    required int trustLevel,
+  }) async {
+    await client.rpc<void>(
+      'owner_set_member_trust_level',
+      params: <String, dynamic>{
+        'p_room_id': roomId,
+        'p_target_user_id': targetUserId,
+        'p_trust_level': trustLevel,
       },
     );
 

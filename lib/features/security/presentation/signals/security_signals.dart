@@ -7,19 +7,23 @@ import 'package:rose_gold_app_messenger/features/chat/domain/usecases/share_room
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
 import 'package:rose_gold_app_messenger/features/core/errors/failures.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/entities/blocked_user_entity.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/entities/room_member_trust_entity.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/entities/room_security_bot_entity.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/entities/user_trust_score_entity.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/usecases/block_user_use_case.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/usecases/get_blocked_users_use_case.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/usecases/get_room_members_trust_scores_use_case.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/usecases/params.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/usecases/report_invitation_use_case.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/usecases/report_message_use_case.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/usecases/report_room_use_case.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/usecases/set_member_trust_level_use_case.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/usecases/set_room_security_bot_enabled_use_case.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/usecases/unblock_user_use_case.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/usecases/watch_my_trust_score_use_case.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/usecases/watch_room_security_bot_use_case.dart';
 import 'package:rose_gold_app_messenger/features/security/presentation/view_models/blocked_user_view_model.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/view_models/room_member_trust_view_model.dart';
 import 'package:rose_gold_app_messenger/features/security/presentation/view_models/room_security_bot_view_model.dart';
 import 'package:rose_gold_app_messenger/features/security/presentation/view_models/user_trust_score_view_model.dart';
 import 'package:rose_gold_app_messenger/features/security/presentation/widgets/trust_level_two_warning_dialog.dart';
@@ -36,6 +40,8 @@ class SecuritySignals {
     required this.reportMessageUseCase,
     required this.watchRoomSecurityBotUseCase,
     required this.watchMyTrustScoreUseCase,
+    required this.getRoomMembersTrustScoresUseCase,
+    required this.setMemberTrustLevelUseCase,
     required this.setRoomSecurityBotEnabledUseCase,
     required this.shareRoomKeyWithSecurityBotUseCase,
     required this.supabaseClient,
@@ -49,13 +55,18 @@ class SecuritySignals {
   final ReportMessageUseCase reportMessageUseCase;
   final WatchRoomSecurityBotUseCase watchRoomSecurityBotUseCase;
   final WatchMyTrustScoreUseCase watchMyTrustScoreUseCase;
+  final GetRoomMembersTrustScoresUseCase getRoomMembersTrustScoresUseCase;
+  final SetMemberTrustLevelUseCase setMemberTrustLevelUseCase;
   final SetRoomSecurityBotEnabledUseCase setRoomSecurityBotEnabledUseCase;
   final ShareRoomKeyWithSecurityBotUseCase shareRoomKeyWithSecurityBotUseCase;
   final SupabaseClient supabaseClient;
 
   final Signal<List<BlockedUserViewModel>> blockedUsers = signal<List<BlockedUserViewModel>>(<BlockedUserViewModel>[]);
+  final Signal<List<RoomMemberTrustViewModel>> roomMembersTrust = signal<List<RoomMemberTrustViewModel>>(<RoomMemberTrustViewModel>[]);
   final Signal<RoomSecurityBotViewModel?> currentRoomBot = signal<RoomSecurityBotViewModel?>(null);
   final Signal<UserTrustScoreViewModel?> myTrustScore = signal<UserTrustScoreViewModel?>(null);
+  final Signal<bool> isLoadingMembersTrust = signal<bool>(false);
+  final Signal<String?> updatingTrustMemberId = signal<String?>(null);
   final Signal<bool> isBotUpdating = signal<bool>(false);
   final Signal<bool> isLoading = signal<bool>(false);
   final Signal<String?> errorMessage = signal<String?>(null);
@@ -183,6 +194,101 @@ class SecuritySignals {
       unawaited(shareRoomKeyWithSecurityBotUseCase(roomId: roomId));
     }
 
+    return success;
+  }
+
+  Future<void> fetchRoomMembersTrustScores({required String roomId}) async {
+    isLoadingMembersTrust.value = true;
+    errorMessage.value = null;
+
+    final String currentUid = supabaseClient.auth.currentUser?.id ?? '';
+    final Either<Failure, List<RoomMemberTrustEntity>> result = await getRoomMembersTrustScoresUseCase(
+      roomId: roomId,
+    );
+
+    result.fold(
+      ifLeft: (Failure failure) {
+        errorMessage.value = failure.message;
+        isLoadingMembersTrust.value = false;
+      },
+      ifRight: (List<RoomMemberTrustEntity> entities) {
+        roomMembersTrust.value = entities
+            .map(
+              (RoomMemberTrustEntity e) => RoomMemberTrustViewModel(
+                e,
+                isCurrentUser: e.userId == currentUid,
+              ),
+            )
+            .toList();
+        isLoadingMembersTrust.value = false;
+      },
+    );
+  }
+
+  Future<bool> updateRoomMemberTrustLevel({
+    required String roomId,
+    required String targetUserId,
+    required int trustLevel,
+  }) async {
+    final int clamped = trustLevel.clamp(1, 5);
+    updatingTrustMemberId.value = targetUserId;
+    errorMessage.value = null;
+
+    final Either<Failure, bool> result = await setMemberTrustLevelUseCase(
+      SetMemberTrustLevelParams(
+        roomId: roomId,
+        targetUserId: targetUserId,
+        trustLevel: clamped,
+      ),
+    );
+
+    bool success = false;
+    final String currentUid = supabaseClient.auth.currentUser?.id ?? '';
+
+    result.fold(
+      ifLeft: (Failure failure) {
+        errorMessage.value = failure.message;
+      },
+      ifRight: (bool value) {
+        success = value;
+        final DateTime? nextRestricted = clamped == 1 ? DateTime.now().toUtc().add(const Duration(hours: 24)) : null;
+        roomMembersTrust.value = roomMembersTrust.value.map((RoomMemberTrustViewModel vm) {
+          if (vm.userId != targetUserId) {
+            return vm;
+          }
+          return RoomMemberTrustViewModel(
+            vm.entity.copyWith(
+              trustLevel: clamped,
+              restrictedUntil: nextRestricted,
+              clearRestrictedUntil: clamped != 1,
+            ),
+            isCurrentUser: vm.isCurrentUser,
+          );
+        }).toList();
+
+        if (targetUserId == currentUid) {
+          final UserTrustScoreViewModel? existingMy = myTrustScore.value;
+          final int previousLevel = existingMy?.trustLevel ?? 5;
+          const String manualReason = 'Ajusté manuellement par le propriétaire du salon';
+          myTrustScore.value = UserTrustScoreViewModel(
+            UserTrustScoreEntity(
+              userId: currentUid,
+              trustLevel: clamped,
+              infractionsCount: existingMy?.infractionsCount ?? 0,
+              restrictedUntil: nextRestricted,
+              lastReason: clamped == 5 ? null : manualReason,
+              recoveryThreshold: existingMy?.recoveryThreshold ?? 5,
+            ),
+          );
+          if (previousLevel > 2 && clamped == 2) {
+            _lastAlertedLevelTwoKey = '$currentUid:${existingMy?.infractionsCount ?? 0}';
+            _showLevelTwoAlert(manualReason);
+          }
+        }
+      },
+    );
+
+    updatingTrustMemberId.value = null;
     return success;
   }
 

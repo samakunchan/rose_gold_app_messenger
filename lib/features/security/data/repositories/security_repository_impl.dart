@@ -3,6 +3,7 @@ import 'package:rose_gold_app_messenger/features/core/errors/failures.dart';
 import 'package:rose_gold_app_messenger/features/security/data/datasources/security_remote_data_source.dart';
 import 'package:rose_gold_app_messenger/features/security/data/models/blocked_user_model.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/entities/blocked_user_entity.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/entities/room_member_trust_entity.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/entities/room_security_bot_entity.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/entities/user_trust_score_entity.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/repositories/security_repository.dart';
@@ -21,6 +22,30 @@ class SecurityRepositoryImpl implements SecurityRepository {
   @override
   Stream<UserTrustScoreEntity?> watchMyTrustScore() {
     return remoteDataSource.watchMyTrustScore();
+  }
+
+  @override
+  Future<Either<Failure, List<RoomMemberTrustEntity>>> getRoomMembersTrustScores({required String roomId}) async {
+    try {
+      final List<RoomMemberTrustEntity> items = await remoteDataSource.getRoomMembersTrustScores(roomId: roomId);
+      return Right<Failure, List<RoomMemberTrustEntity>>(items);
+    } on Object catch (e) {
+      return Left<Failure, List<RoomMemberTrustEntity>>(ServerFailure(message: e.toString()));
+    }
+  }
+
+  @override
+  Future<Either<Failure, bool>> setMemberTrustLevel({required SetMemberTrustLevelParams params}) async {
+    try {
+      final bool res = await remoteDataSource.setMemberTrustLevel(
+        roomId: params.roomId,
+        targetUserId: params.targetUserId,
+        trustLevel: params.trustLevel,
+      );
+      return Right<Failure, bool>(res);
+    } on Object catch (e) {
+      return Left<Failure, bool>(ServerFailure(message: e.toString()));
+    }
   }
 
   @override

@@ -101,3 +101,18 @@ class SetRoomSecurityBotParams extends Equatable {
   @override
   List<Object?> get props => <Object?>[roomId, enabled];
 }
+
+class SetMemberTrustLevelParams extends Equatable {
+  const new({
+    required this.roomId,
+    required this.targetUserId,
+    required this.trustLevel,
+  });
+
+  final String roomId;
+  final String targetUserId;
+  final int trustLevel;
+
+  @override
+  List<Object?> get props => <Object?>[roomId, targetUserId, trustLevel];
+}
