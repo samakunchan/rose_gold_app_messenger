@@ -88,3 +88,16 @@ class ReportMessageParams extends Equatable {
     blockUser,
   ];
 }
+
+class SetRoomSecurityBotParams extends Equatable {
+  const new({
+    required this.roomId,
+    required this.enabled,
+  });
+
+  final String roomId;
+  final bool enabled;
+
+  @override
+  List<Object?> get props => <Object?>[roomId, enabled];
+}

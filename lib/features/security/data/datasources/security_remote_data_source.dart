@@ -1,7 +1,13 @@
 import 'package:rose_gold_app_messenger/features/security/data/models/blocked_user_model.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/entities/room_security_bot_entity.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/entities/user_trust_score_entity.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 abstract class SecurityRemoteDataSource {
+  Future<({String publicKey, int cleanThreshold, int trustRecoveryThreshold})?> getSecurityBotConfig();
+  Stream<RoomSecurityBotEntity?> watchRoomSecurityBot({required String roomId});
+  Stream<UserTrustScoreEntity?> watchMyTrustScore();
+  Future<bool> setRoomSecurityBotEnabled({required String roomId, required bool enabled});
   Future<List<BlockedUserModel>> getBlockedUsers();
   Future<bool> blockUser({required String blockedUserId});
   Future<bool> unblockUser({required String blockedUserId});
@@ -35,6 +41,112 @@ class SecurityRemoteDataSourceImpl implements SecurityRemoteDataSource {
   new({required this.client});
 
   final SupabaseClient client;
+  ({String publicKey, int cleanThreshold, int trustRecoveryThreshold})? _cachedBotConfig;
+
+  @override
+  Future<({String publicKey, int cleanThreshold, int trustRecoveryThreshold})?> getSecurityBotConfig() async {
+    if (_cachedBotConfig != null) {
+      return _cachedBotConfig;
+    }
+
+    try {
+      final FunctionResponse response = await client.functions.invoke(
+        'moderate-message',
+        method: HttpMethod.get,
+      );
+      final dynamic data = response.data;
+      if (data is Map) {
+        final String? pubKey = data['public_key'] as String?;
+        final int threshold = (data['clean_threshold'] as num?)?.toInt() ?? 5;
+        final int recoveryThreshold = (data['trust_recovery_threshold'] as num?)?.toInt() ?? 5;
+        if (pubKey != null && pubKey.isNotEmpty) {
+          return _cachedBotConfig = (
+            publicKey: pubKey,
+            cleanThreshold: threshold,
+            trustRecoveryThreshold: recoveryThreshold,
+          );
+        }
+      }
+    } on Object catch (_) {
+      // Edge function may be starting up in local dev
+    }
+
+    return null;
+  }
+
+  @override
+  Stream<RoomSecurityBotEntity?> watchRoomSecurityBot({required String roomId}) {
+    return client
+        .from('rooms')
+        .stream(primaryKey: <String>['id'])
+        .eq('id', roomId)
+        .asyncMap((List<Map<String, dynamic>> rows) async {
+          if (rows.isEmpty) {
+            return null;
+          }
+          final Map<String, dynamic> row = rows.first;
+          final ({int cleanThreshold, String publicKey, int trustRecoveryThreshold})? config = await getSecurityBotConfig();
+
+          return RoomSecurityBotEntity(
+            roomId: (row['id'] as String?) ?? roomId,
+            isEnabled: (row['security_bot_enabled'] as bool?) ?? true,
+            cleanMessagesCount: (row['security_bot_clean_count'] as num?)?.toInt() ?? 0,
+            autoDisabled: (row['security_bot_auto_disabled'] as bool?) ?? false,
+            cleanThreshold: config?.cleanThreshold ?? 5,
+          );
+        });
+  }
+
+  @override
+  Stream<UserTrustScoreEntity?> watchMyTrustScore() {
+    final String? currentUserId = client.auth.currentUser?.id;
+    if (currentUserId == null || currentUserId.isEmpty) {
+      return Stream<UserTrustScoreEntity?>.value(null);
+    }
+
+    return client
+        .from('user_trust_scores')
+        .stream(primaryKey: <String>['user_id'])
+        .eq('user_id', currentUserId)
+        .asyncMap((List<Map<String, dynamic>> rows) async {
+          final ({int cleanThreshold, String publicKey, int trustRecoveryThreshold})? config = await getSecurityBotConfig();
+          final int recoveryThreshold = config?.trustRecoveryThreshold ?? 5;
+
+          if (rows.isEmpty) {
+            return UserTrustScoreEntity(
+              userId: currentUserId,
+              trustLevel: 5,
+              recoveryThreshold: recoveryThreshold,
+            );
+          }
+
+          final Map<String, dynamic> row = rows.first;
+          final String? restrictedRaw = row['restricted_until'] as String?;
+
+          return UserTrustScoreEntity(
+            userId: (row['user_id'] as String?) ?? currentUserId,
+            trustLevel: (row['trust_level'] as num?)?.toInt() ?? 5,
+            cleanMessagesStreak: (row['clean_messages_streak'] as num?)?.toInt() ?? 0,
+            infractionsCount: (row['infractions_count'] as num?)?.toInt() ?? 0,
+            restrictedUntil: restrictedRaw != null ? DateTime.tryParse(restrictedRaw)?.toUtc() : null,
+            lastReason: row['last_reason'] as String?,
+            recoveryThreshold: recoveryThreshold,
+          );
+        });
+  }
+
+  @override
+  Future<bool> setRoomSecurityBotEnabled({required String roomId, required bool enabled}) async {
+    await client.rpc<void>(
+      'set_room_security_bot',
+      params: <String, dynamic>{
+        'p_room_id': roomId,
+        'p_enabled': enabled,
+      },
+    );
+
+    return true;
+  }
 
   @override
   Future<List<BlockedUserModel>> getBlockedUsers() async {

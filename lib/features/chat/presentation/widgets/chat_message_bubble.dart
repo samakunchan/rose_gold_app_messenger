@@ -145,20 +145,24 @@ class ChatMessageBubble extends StatelessWidget {
                                 ],
                               ),
 
-                              /// Message supprimé par son propriétaire
+                              /// Message supprimé par son propriétaire ou par le bot de sécurité
                               if (message.isDeleted)
                                 Row(
                                   mainAxisSize: .min,
                                   spacing: AppSpacing.spaceXs.value + 2,
                                   children: <Widget>[
                                     Icon(
-                                      Icons.block_rounded,
+                                      message.isModeratedByBot ? Icons.shield_outlined : Icons.block_rounded,
                                       size: 15,
                                       color: textColor.withValues(alpha: 0.75),
                                     ),
                                     Flexible(
                                       child: Text(
-                                        isMe ? 'Vous avez supprimé votre message' : 'Message supprimé par son propriétaire',
+                                        message.isModeratedByBot
+                                            ? (message.moderationReason != null
+                                                  ? 'Message supprimé par le bot de sécurité (${message.moderationReason})'
+                                                  : 'Message supprimé par le bot de sécurité')
+                                            : (isMe ? 'Vous avez supprimé votre message' : 'Message supprimé par son propriétaire'),
                                         style: theme.textTheme.bodySmall?.copyWith(
                                           color: textColor.withValues(alpha: 0.8),
                                           fontStyle: .italic,

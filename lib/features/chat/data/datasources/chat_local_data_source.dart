@@ -33,10 +33,16 @@ abstract class ChatLocalDataSource {
   Future<MessageEntity?> getLocalMessageById({required String messageId});
   Future<bool> editLocalMessage({required String messageId, required String newDecryptedContent});
   Future<({bool existed, String? storagePath})> markLocalMessageAsDeleted({required String messageId});
+  Future<({bool existed, String? storagePath})> markLocalMessageAsModerated({
+    required String messageId,
+    String? reason,
+  });
 }
 
 class ChatLocalDataSourceImpl extends ChatLocalDataSource {
   new({required this.database});
+
+  static const String botModeratedPrefix = '[BOT_MODERATED]:';
 
   final AppDatabase database;
 
@@ -178,7 +184,7 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
   Future<List<MessageEntity>> searchMessages({required String query, String? roomId}) async {
     final SimpleSelectStatement<$LocalMessagesTable, LocalMessage> statement = database.select(database.localMessages)
       ..where(($LocalMessagesTable tbl) {
-        final Expression<bool> contentMatch = tbl.decryptedContent.like('%$query%');
+        final Expression<bool> contentMatch = tbl.decryptedContent.like('%$query%') & tbl.isDeleted.equals(false);
         if (roomId != null) {
           return contentMatch & tbl.roomId.equals(roomId);
         }
@@ -487,6 +493,36 @@ class ChatLocalDataSourceImpl extends ChatLocalDataSource {
         isEdited: Value<bool>(false),
         attachmentJson: Value<String?>(null),
         replyToJson: Value<String?>(null),
+      ),
+    );
+    await (database.delete(database.localReactions)..where(($LocalReactionsTable tbl) => tbl.messageId.equals(messageId))).go();
+
+    return (existed: true, storagePath: storagePath);
+  }
+
+  @override
+  Future<({bool existed, String? storagePath})> markLocalMessageAsModerated({
+    required String messageId,
+    String? reason,
+  }) async {
+    final LocalMessage? row = await (database.select(
+      database.localMessages,
+    )..where(($LocalMessagesTable tbl) => tbl.id.equals(messageId))).getSingleOrNull();
+    if (row == null) {
+      return (existed: false, storagePath: null);
+    }
+
+    final MessageEntity existing = _toEntity(row);
+    final String? storagePath = existing.attachment?.storagePath;
+    final String marker = '$botModeratedPrefix${reason?.trim() ?? ''}';
+
+    await (database.update(database.localMessages)..where(($LocalMessagesTable tbl) => tbl.id.equals(messageId))).write(
+      LocalMessagesCompanion(
+        decryptedContent: Value<String>(marker),
+        isDeleted: const Value<bool>(true),
+        isEdited: const Value<bool>(false),
+        attachmentJson: const Value<String?>(null),
+        replyToJson: const Value<String?>(null),
       ),
     );
     await (database.delete(database.localReactions)..where(($LocalReactionsTable tbl) => tbl.messageId.equals(messageId))).go();

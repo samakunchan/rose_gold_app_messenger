@@ -41,6 +41,9 @@ class _ChatScreenState extends State<ChatScreen> {
     super.initState();
     _chatSignals = kGetIt<ChatSignals>();
     unawaited(kGetIt<SecuritySignals>().fetchBlockedUsers());
+    kGetIt<SecuritySignals>()
+      ..subscribeToRoomSecurityBot(widget.roomId)
+      ..ensureMyTrustScoreSubscription();
     unawaited(_chatSignals.initializeKeys());
     _chatSignals.subscribeToRoom(roomId: widget.roomId, peerPublicKeyBase64: widget.peerPublicKeyBase64);
 
@@ -52,6 +55,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void dispose() {
     unawaited(_invitationSubscription?.cancel());
+    unawaited(kGetIt<SecuritySignals>().clearRoomSecurityBotSubscription());
     unawaited(_chatSignals.dispose());
     _scrollController.dispose();
     super.dispose();
@@ -62,8 +66,8 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
 
-    final bool notificationsEnabled = !kGetIt.isRegistered<InvitationNotificationsSignals>() ||
-        kGetIt<InvitationNotificationsSignals>().isEnabled.value;
+    final bool notificationsEnabled =
+        !kGetIt.isRegistered<InvitationNotificationsSignals>() || kGetIt<InvitationNotificationsSignals>().isEnabled.value;
 
     if (!notificationsEnabled) {
       return;
@@ -181,29 +185,20 @@ class _ChatScreenState extends State<ChatScreen> {
                       return const SizedBox.shrink();
                     }
                     final ThemeData theme = Theme.of(context);
+
                     return Container(
                       width: .infinity,
-                      padding: .symmetric(
-                        horizontal: AppSpacing.spaceMd.value,
-                        vertical: AppSpacing.spaceXs.value,
-                      ),
+                      padding: .symmetric(horizontal: AppSpacing.spaceMd.value, vertical: AppSpacing.spaceXs.value),
                       child: Row(
                         spacing: AppSpacing.spaceXs.value,
                         children: <Widget>[
-                          Icon(
-                            Icons.edit_note_rounded,
-                            size: 16,
-                            color: theme.colorScheme.primary,
-                          ),
+                          Icon(Icons.edit_note_rounded, size: 16, color: theme.colorScheme.primary),
                           Expanded(
                             child: Text(
                               typingText,
                               maxLines: 1,
                               overflow: .ellipsis,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                                fontStyle: .italic,
-                              ),
+                              style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant, fontStyle: .italic),
                             ),
                           ),
                         ],

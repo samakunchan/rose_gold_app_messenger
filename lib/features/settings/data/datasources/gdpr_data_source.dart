@@ -69,6 +69,12 @@ class GdprDataSourceImpl implements GdprDataSource {
         .eq('reporter_id', userId)
         .order('created_at', ascending: false);
 
+    final Map<String, dynamic>? trustScore = await supabaseClient
+        .from('user_trust_scores')
+        .select('trust_level, clean_messages_streak, infractions_count, restricted_until, last_reason, updated_at')
+        .eq('user_id', userId)
+        .maybeSingle();
+
     final List<Map<String, dynamic>> reactions = await supabaseClient
         .from('message_reactions')
         .select('id, room_id, message_id, emoji, created_at')
@@ -138,6 +144,7 @@ class GdprDataSourceImpl implements GdprDataSource {
       'sent_messages': exportedMessages,
       'message_reactions': reactions,
       'security': <String, dynamic>{
+        'trust_score': trustScore,
         'blocked_users': blockedUsers,
         'submitted_reports': reports,
       },

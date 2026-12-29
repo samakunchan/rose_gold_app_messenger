@@ -3,6 +3,8 @@ import 'package:rose_gold_app_messenger/features/core/errors/failures.dart';
 import 'package:rose_gold_app_messenger/features/security/data/datasources/security_remote_data_source.dart';
 import 'package:rose_gold_app_messenger/features/security/data/models/blocked_user_model.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/entities/blocked_user_entity.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/entities/room_security_bot_entity.dart';
+import 'package:rose_gold_app_messenger/features/security/domain/entities/user_trust_score_entity.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/repositories/security_repository.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/usecases/params.dart';
 
@@ -10,6 +12,29 @@ class SecurityRepositoryImpl implements SecurityRepository {
   new({required this.remoteDataSource});
 
   final SecurityRemoteDataSource remoteDataSource;
+
+  @override
+  Stream<RoomSecurityBotEntity?> watchRoomSecurityBot({required String roomId}) {
+    return remoteDataSource.watchRoomSecurityBot(roomId: roomId);
+  }
+
+  @override
+  Stream<UserTrustScoreEntity?> watchMyTrustScore() {
+    return remoteDataSource.watchMyTrustScore();
+  }
+
+  @override
+  Future<Either<Failure, bool>> setRoomSecurityBotEnabled({required SetRoomSecurityBotParams params}) async {
+    try {
+      final bool res = await remoteDataSource.setRoomSecurityBotEnabled(
+        roomId: params.roomId,
+        enabled: params.enabled,
+      );
+      return Right<Failure, bool>(res);
+    } on Object catch (e) {
+      return Left<Failure, bool>(ServerFailure(message: e.toString()));
+    }
+  }
 
   @override
   Future<Either<Failure, List<BlockedUserEntity>>> getBlockedUsers() async {

@@ -62,4 +62,5 @@ abstract class ChatRepository {
     required String roomId,
     required List<Map<String, dynamic>> mutationRows,
   });
+  Future<Either<Failure, void>> shareRoomKeyWithSecurityBot({required String roomId});
 }
