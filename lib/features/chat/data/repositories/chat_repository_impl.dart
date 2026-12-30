@@ -38,6 +38,7 @@ class ChatRepositoryImpl extends ChatRepository {
   final ChatMediaCacheDataSource mediaCacheDataSource;
   final SupabaseClient supabaseClient;
   final SharedPreferencesWithCache preferences;
+  final Set<String> _botSharedEpochFingerprints = <String>{};
 
   String get _currentUserId => supabaseClient.auth.currentUser?.id ?? '';
 
@@ -220,15 +221,83 @@ class ChatRepositoryImpl extends ChatRepository {
     }
   }
 
+  Future<SecretKey> _syncRoomBotKeyBeforeSend({
+    required String userId,
+    required String roomId,
+    required SecretKey currentKey,
+  }) async {
+    final String currentFp = await cryptoDataSource.getSecretKeyFingerprint(currentKey);
+    final String epochTag = '$roomId:$currentFp';
+    final bool botEnabled = await remoteDataSource.isRoomSecurityBotEnabled(roomId: roomId);
+
+    if (botEnabled) {
+      // Toujours vérifier sur le serveur que room_bot_keys possède bien la clé (car le serveur purge
+      // room_bot_keys à chaque désactivation auto ou manuelle du bot, même si _botSharedEpochFingerprints l'avait en RAM).
+      final bool alreadyStored = await remoteDataSource.hasRoomBotKey(
+        roomId: roomId,
+        fingerprint: currentFp,
+      );
+      if (!alreadyStored) {
+        final String? botPubKey = await remoteDataSource.getSecurityBotPublicKey();
+        if (botPubKey != null && botPubKey.isNotEmpty) {
+          final String senderPubKey = await cryptoDataSource.getPublicKeyBase64(userId: userId);
+          final SecretKey pairwiseKey = await cryptoDataSource.deriveSharedKey(
+            userId: userId,
+            peerPublicKeyBase64: botPubKey,
+            roomId: roomId,
+          );
+          final ({String encryptedKey, String nonce}) encrypted = await cryptoDataSource.encryptRoomKey(
+            roomKey: currentKey,
+            pairwiseKey: pairwiseKey,
+          );
+          await remoteDataSource.saveRoomBotKey(
+            roomId: roomId,
+            fingerprint: currentFp,
+            senderPublicKey: senderPubKey,
+            encryptedKey: encrypted.encryptedKey,
+            nonce: encrypted.nonce,
+          );
+        }
+      }
+      _botSharedEpochFingerprints.add(epochTag);
+      return currentKey;
+    }
+
+    // Si le bot vient d'être désactivé (manuellement ou auto-désactivé) et connaissait cette époque,
+    // on effectue une rotation de clé pour les membres humains uniquement (Forward Secrecy).
+    if (_botSharedEpochFingerprints.contains(epochTag)) {
+      _botSharedEpochFingerprints.remove(epochTag);
+      final SecretKey rotatedKey = await cryptoDataSource.generateAndStoreRoomKey(
+        userId: userId,
+        roomId: roomId,
+      );
+      final String rotatedFp = await cryptoDataSource.getSecretKeyFingerprint(rotatedKey);
+      await _distributeRoomKey(
+        userId: userId,
+        roomId: roomId,
+        roomKey: rotatedKey,
+        fingerprint: rotatedFp,
+      );
+      return rotatedKey;
+    }
+
+    return currentKey;
+  }
+
   @override
   Future<Either<Failure, MessageEntity>> sendEncryptedMessage({required SendEncryptedMessageParams params}) async {
     try {
       final String userId = _currentUserId;
 
-      final SecretKey secretKey = await _getOrEnsureRoomKey(
+      final SecretKey baseRoomKey = await _getOrEnsureRoomKey(
         userId: userId,
         roomId: params.roomId,
         peerPublicKeyBase64: params.peerPublicKeyBase64,
+      );
+      final SecretKey secretKey = await _syncRoomBotKeyBeforeSend(
+        userId: userId,
+        roomId: params.roomId,
+        currentKey: baseRoomKey,
       );
 
       EncryptedMediaAttachment? attachment;
@@ -313,6 +382,8 @@ class ChatRepositoryImpl extends ChatRepository {
       unawaited(localDataSource.saveMessage(entity));
 
       return Right<Failure, MessageEntity>(entity);
+    } on PostgrestException catch (e) {
+      return Left<Failure, MessageEntity>(ChatFailure(message: e.message));
     } on Exception catch (e, stack) {
       if (kDebugMode) {
         print('Erreur sendEncryptedMessage: $e\n$stack');
@@ -1037,6 +1108,19 @@ class ChatRepositoryImpl extends ChatRepository {
         continue;
       }
 
+      if (action == 'bot_delete') {
+        hasPeerMutations = true;
+        final String? reason = row['moderation_reason'] as String?;
+        final ({bool existed, String? storagePath}) moderated = await localDataSource.markLocalMessageAsModerated(
+          messageId: messageId,
+          reason: reason,
+        );
+        if (moderated.existed && moderated.storagePath != null && moderated.storagePath!.isNotEmpty) {
+          await mediaCacheDataSource.deleteMedia(storagePath: moderated.storagePath!);
+        }
+        continue;
+      }
+
       if (senderId != userId) {
         hasPeerMutations = true;
       } else {
@@ -1390,5 +1474,29 @@ class ChatRepositoryImpl extends ChatRepository {
       peerUserId: peerUserId,
       readBefore: readBefore,
     );
+  }
+
+  @override
+  Future<Either<Failure, void>> shareRoomKeyWithSecurityBot({required String roomId}) async {
+    try {
+      final String userId = _currentUserId;
+      if (userId.isEmpty) {
+        return const Right<Failure, void>(null);
+      }
+
+      final SecretKey activeKey = await _getOrEnsureRoomKey(userId: userId, roomId: roomId);
+      await _syncRoomBotKeyBeforeSend(
+        userId: userId,
+        roomId: roomId,
+        currentKey: activeKey,
+      );
+
+      return const Right<Failure, void>(null);
+    } on Exception catch (e, stack) {
+      if (kDebugMode) {
+        print('Erreur shareRoomKeyWithSecurityBot: $e\n$stack');
+      }
+      return const Left<Failure, void>(ServerFailure());
+    }
   }
 }

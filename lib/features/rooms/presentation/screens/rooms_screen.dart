@@ -12,6 +12,7 @@ import 'package:rose_gold_app_messenger/features/rooms/presentation/widgets/main
 import 'package:rose_gold_app_messenger/features/rooms/presentation/widgets/main/slivers_rooms_available.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/widgets/main/slivers_users_online.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/widgets/main/top_user_identifier.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/signals/security_signals.dart';
 import 'package:rose_gold_app_messenger/features/supabase_authentication/presentation/signals/auth_signals.dart';
 
 class RoomsScreen extends StatefulWidget {
@@ -36,6 +37,9 @@ class _RoomsScreenState extends State<RoomsScreen> {
       unawaited(kGetIt<RoomInvitationsSignals>().receiveInvitation(invitedUserId: userId));
       unawaited(kGetIt<ChatSignals>().initializeKeys());
       kGetIt<ChatSignals>().startListeningToUnreadMessages();
+      if (kGetIt.isRegistered<SecuritySignals>()) {
+        kGetIt<SecuritySignals>().ensureMyTrustScoreSubscription();
+      }
     }
   }
 

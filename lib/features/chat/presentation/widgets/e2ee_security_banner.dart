@@ -14,13 +14,13 @@ class E2eeSecurityBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
         borderRadius: .circular(AppRadius.card.value),
-        border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4)),
+        border: .all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4)),
       ),
       child: Row(
         mainAxisSize: .min,
+        spacing: AppSpacing.spaceXs.value,
         children: <Widget>[
           Icon(Icons.lock_outline, size: 16, color: theme.colorScheme.primary),
-          const SizedBox(width: 8),
           Expanded(
             child: Text(
               'Les messages de ce salon sont chiffrés de bout en bout (Zero-Knowledge). Ni le serveur ni aucun tiers ne peut les lire.',

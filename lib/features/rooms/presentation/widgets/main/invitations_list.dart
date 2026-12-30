@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
-import 'package:rose_gold_app_messenger/features/moderation/presentation/widgets/report_invitation_bottom_sheet.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/signals/room_invitations_signals.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/view_models/room_invitation_view_model.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/widgets/monogram_user.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/widgets/report_invitation_bottom_sheet.dart';
 import 'package:rose_gold_app_messenger/themes/extensions/rooms_theme_extension.dart';
 import 'package:rose_gold_app_messenger/themes/themes_all_export.dart';
 import 'package:signals_flutter/signals_flutter.dart';

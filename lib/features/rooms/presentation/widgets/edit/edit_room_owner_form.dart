@@ -15,6 +15,8 @@ import 'package:rose_gold_app_messenger/features/rooms/presentation/widgets/form
 import 'package:rose_gold_app_messenger/features/rooms/presentation/widgets/forms/room_description_text_field.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/widgets/forms/room_name_text_field.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/widgets/forms/zone_danger_actions.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/widgets/room_members_trust_management_card.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/widgets/room_security_bot_switch_card.dart';
 import 'package:rose_gold_app_messenger/themes/extensions/rooms_theme_extension.dart';
 import 'package:rose_gold_app_messenger/themes/themes_all_export.dart';
 import 'package:signals_flutter/signals_flutter.dart';
@@ -220,6 +222,12 @@ class _EditRoomOwnerFormState extends State<EditRoomOwnerForm> {
                   ),
                 ],
               ),
+
+              // Protection automatique du salon (Bot Llama Guard)
+              RoomSecurityBotSwitchCard(roomId: widget.roomId),
+
+              // Ajustement manuel du niveau de confiance des membres (réservé au propriétaire)
+              RoomMembersTrustManagementCard(roomId: widget.roomId),
 
               // Bouton Enregistrer
               SizedBox(

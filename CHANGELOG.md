@@ -1,5 +1,32 @@
 # CHANGELOG rose_gold_app_messenger
 
+## 🚀 0.14.0 - 29/12/2026
+
+### Added
+
+- Added self-hosted Ollama (`llama-guard3:1b`) services (`ollama` and `ollama-init`) to `compose.dev.yml` and `docker-compose.yml` for zero-cost, privacy-preserving AI content moderation.
+- Added `moderate-message` Supabase Edge Function featuring pure TypeScript X25519 (RFC 7748), HKDF-SHA256, and ChaCha20-Poly1305 (RFC 8439) in-RAM decryption, a custom family-chat safety taxonomy (`S15`), and a targeted French/English full-word insult guardrail.
+- Added asynchronous post-delivery room security bot (`security_bot_enabled`, `security_bot_clean_count`, and `security_bot_auto_disabled` on `public.rooms`, `public.room_bot_keys` with automatic key purge trigger, `set_room_security_bot` RPC, `trg_notify_moderate_room_message` `pg_net` webhook, and `'bot_delete'` real-time mutations).
+- Added automatic bot deactivation after consecutive clean messages, paired with automatic E2EE room key rotation (`ChatRepositoryImpl`) to restore strict Zero-Knowledge forward secrecy once disabled.
+- Added security bot UI integration: active bot indicator icon in `ChatAppBar`, owner toggle card (`RoomSecurityBotSwitchCard`) in `EditRoomOwnerForm`, instant active key sharing on activation (`ShareRoomKeyWithSecurityBotUseCase`), and bot moderation placeholders in `ChatMessageBubble`.
+- Added 5-level User Trust Score system (`Lvl 5 = Confiant` down to `Lvl 1 = Pas du tout confiant`) backed by `public.user_trust_scores`, `penalize_user_trust` and `record_clean_message_for_trust` RPCs, and automated `public.reports` validation via Ollama (`trg_notify_evaluate_user_report`).
+- Added automatic 24-hour suspension of message and invitation sending at Level 1, enforced both in PostgreSQL (`trg_enforce_message_trust_restriction`, `trg_enforce_invitation_trust_restriction`) and in Flutter (`ChatInputField`, `RoomInviteMemberSection`).
+- Added Level 2 pre-block warning alert dialog (`TrustLevelTwoWarningDialog`) and warning banner in `ChatInputField`.
+- Added real-time user trust score views (`UserTrustScoreCard`, `TrustScoreBottomSheet`) in `AccountSettingsSection` and `EditProfileSettingScreen`.
+- Added owner-only member trust level management zone (`get_room_members_trust_scores` and `owner_set_member_trust_level` RPCs, `RoomMembersTrustManagementCard`, and `RoomMemberTrustTile`) inside `EditRoomOwnerForm`.
+
+### Changed
+
+- Renamed the `moderation` feature module (`lib/features/moderation/`) to `security` (`lib/features/security/`), updating `SecurityRemoteDataSource`, `SecurityRepository`, `SecuritySignals`, `initSecurityDI`, and all cross-feature imports.
+- Updated GDPR user data export (`GdprDataSourceImpl`) to rename the `moderation` section to `security` and include `trust_score`.
+- Excluded deleted and bot-moderated messages from local full-text search in `ChatLocalDataSourceImpl.searchMessages`.
+
+### Fixed
+
+- Fixed room security bot premature auto-deactivation when a member had a trust level below 5, ensured lowering a member's trust level automatically re-activates the room security bot, and fixed `room_bot_keys` resynchronization after bot reactivation so trust scores recover reliably.
+
+---
+
 ## 🚀 0.13.0 - 26/12/2026
 
 ### Added

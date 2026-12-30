@@ -29,7 +29,19 @@ class MessageViewModel {
   }
 
   String? get senderAvatarUrl => entity.senderAvatarUrl;
+  bool get isModeratedByBot => isDeleted && entity.decryptedContent.startsWith('[BOT_MODERATED]:');
+  String? get moderationReason {
+    if (!isModeratedByBot) {
+      return null;
+    }
+    final String rawReason = entity.decryptedContent.substring('[BOT_MODERATED]:'.length).trim();
+    return rawReason.isEmpty ? null : rawReason;
+  }
+
   String get content {
+    if (isModeratedByBot) {
+      return '';
+    }
     final String raw = entity.decryptedContent;
     if (raw.startsWith('{') && raw.contains('"text"')) {
       try {

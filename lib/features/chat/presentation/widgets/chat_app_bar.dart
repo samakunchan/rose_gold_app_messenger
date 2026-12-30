@@ -7,7 +7,10 @@ import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_search_delegate.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/e2ee_passphrase_bottom_sheet.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/signals/security_signals.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/view_models/room_security_bot_view_model.dart';
 import 'package:rose_gold_app_messenger/themes/themes_all_export.dart';
+import 'package:signals_flutter/signals_flutter.dart';
 
 enum _ChatAppBarAction {
   search,
@@ -116,9 +119,9 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
           ),
           Row(
             mainAxisSize: .min,
+            spacing: 4,
             children: <Widget>[
               Icon(Icons.lock_rounded, size: 12, color: theme.colorScheme.primary),
-              const SizedBox(width: 4),
               Text(
                 'Chiffrement de bout en bout',
                 style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.primary, fontSize: 10),
@@ -128,6 +131,33 @@ class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
         ],
       ),
       actions: <Widget>[
+        if (kGetIt.isRegistered<SecuritySignals>())
+          SignalBuilder(
+            builder: (_) {
+              final RoomSecurityBotViewModel? botVm = kGetIt<SecuritySignals>().currentRoomBot.value;
+              if (botVm == null || !botVm.isEnabled) {
+                return const SizedBox.shrink();
+              }
+
+              return IconButton(
+                tooltip: botVm.appBarTooltip,
+                icon: Icon(
+                  Icons.smart_toy_outlined,
+                  color: theme.colorScheme.primary,
+                ),
+                onPressed: () {
+                  ScaffoldMessenger.of(context)
+                    ..hideCurrentSnackBar()
+                    ..showSnackBar(
+                      const SnackBar(
+                        content: Text('Bot de sécurité actif sur ce salon.'),
+                        behavior: .floating,
+                      ),
+                    );
+                },
+              );
+            },
+          ),
         PopupMenuButton<_ChatAppBarAction>(
           tooltip: 'Options du salon',
           icon: const Icon(Icons.more_vert_rounded),

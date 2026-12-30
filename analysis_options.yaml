@@ -15,6 +15,7 @@ analyzer:
     - generated_plugin_registrant.dart
     - lib/generated_plugin_registrant.dart
     - build/**
+    - packages/**
     - android/**
     - ios/**
     - macos/**
@@ -31,6 +32,7 @@ dart_code_metrics:
     source-lines-of-code: 150
   metrics-exclude:
     - test/**
+    - packages/**
     - lib/*.g.dart
     - lib/**/*.g.dart
     - lib/**/**/*.g.dart
@@ -38,6 +40,7 @@ dart_code_metrics:
     - lib/generated_plugin_registrant.dart
   rules-exclude:
     - test/**
+    - packages/**
     - lib/*.g.dart
     - lib/**/*.g.dart
     - lib/**/**/*.g.dart

@@ -24,6 +24,7 @@ import 'package:rose_gold_app_messenger/features/chat/domain/usecases/rotate_roo
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/search_messages_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/send_encrypted_message_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/set_room_pinned_message_use_case.dart';
+import 'package:rose_gold_app_messenger/features/chat/domain/usecases/share_room_key_with_security_bot_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/sync_room_message_mutations_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/toggle_message_reaction_use_case.dart';
 import 'package:rose_gold_app_messenger/features/chat/domain/usecases/update_passphrase_use_case.dart';
@@ -125,6 +126,9 @@ void initChatDI() {
     )
     ..registerLazySingleton<SyncRoomMessageMutationsUseCase>(
       () => SyncRoomMessageMutationsUseCase(repository: kGetIt<ChatRepository>()),
+    )
+    ..registerLazySingleton<ShareRoomKeyWithSecurityBotUseCase>(
+      () => ShareRoomKeyWithSecurityBotUseCase(repository: kGetIt<ChatRepository>()),
     )
     /// Signals
     ..registerLazySingleton<ChatSignals>(

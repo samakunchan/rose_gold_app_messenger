@@ -7,8 +7,8 @@ import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_reactions_row.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_reply_preview_bubble.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
-import 'package:rose_gold_app_messenger/features/moderation/presentation/signals/moderation_signals.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/widgets/monogram_user.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/signals/security_signals.dart';
 import 'package:rose_gold_app_messenger/themes/themes_all_export.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
@@ -22,7 +22,7 @@ class ChatMessageBubble extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final ChatThemeExtension chatTheme = theme.extension<ChatThemeExtension>() ?? .light;
     final ChatSignals chatSignals = kGetIt<ChatSignals>();
-    final ModerationSignals moderationSignals = kGetIt<ModerationSignals>();
+    final SecuritySignals securitySignals = kGetIt<SecuritySignals>();
     final bool isMe = message.isMe;
 
     final Color textColor = isMe ? chatTheme.outgoingTextColor : chatTheme.incomingTextColor;
@@ -33,7 +33,7 @@ class ChatMessageBubble extends StatelessWidget {
         final bool isSelected = chatSignals.selectedMessageId.value == message.id;
 
         // Vérifie si l'auteur du message est bloqué
-        final bool isSenderBlocked = !isMe && moderationSignals.isUserBlocked(message.senderId);
+        final bool isSenderBlocked = !isMe && securitySignals.isUserBlocked(message.senderId);
         final bool isRevealed = chatSignals.revealedBlockedMessageIds.value.contains(message.id);
 
         if (isSenderBlocked && !isRevealed) {
@@ -145,20 +145,24 @@ class ChatMessageBubble extends StatelessWidget {
                                 ],
                               ),
 
-                              /// Message supprimé par son propriétaire
+                              /// Message supprimé par son propriétaire ou par le bot de sécurité
                               if (message.isDeleted)
                                 Row(
                                   mainAxisSize: .min,
                                   spacing: AppSpacing.spaceXs.value + 2,
                                   children: <Widget>[
                                     Icon(
-                                      Icons.block_rounded,
+                                      message.isModeratedByBot ? Icons.shield_outlined : Icons.block_rounded,
                                       size: 15,
                                       color: textColor.withValues(alpha: 0.75),
                                     ),
                                     Flexible(
                                       child: Text(
-                                        isMe ? 'Vous avez supprimé votre message' : 'Message supprimé par son propriétaire',
+                                        message.isModeratedByBot
+                                            ? (message.moderationReason != null
+                                                  ? 'Message supprimé par le bot de sécurité (${message.moderationReason})'
+                                                  : 'Message supprimé par le bot de sécurité')
+                                            : (isMe ? 'Vous avez supprimé votre message' : 'Message supprimé par son propriétaire'),
                                         style: theme.textTheme.bodySmall?.copyWith(
                                           color: textColor.withValues(alpha: 0.8),
                                           fontStyle: .italic,
