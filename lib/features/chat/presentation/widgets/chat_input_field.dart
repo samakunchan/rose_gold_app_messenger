@@ -11,6 +11,8 @@ import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
 import 'package:rose_gold_app_messenger/features/media/domain/entities/picked_media.dart';
 import 'package:rose_gold_app_messenger/features/media/presentation/widgets/app_media_picker_bottom_sheet.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/signals/security_signals.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/view_models/user_trust_score_view_model.dart';
 import 'package:rose_gold_app_messenger/themes/themes_all_export.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 
@@ -172,6 +174,9 @@ class _ChatInputFieldState extends State<ChatInputField> {
   }
 
   Future<void> _handleSend() async {
+    if (kGetIt.isRegistered<SecuritySignals>() && (kGetIt<SecuritySignals>().myTrustScore.value?.isRestrictedNow ?? false)) {
+      return;
+    }
     final ChatSignals chatSignals = kGetIt<ChatSignals>();
     if (chatSignals.isSending.value) {
       return;
@@ -204,6 +209,9 @@ class _ChatInputFieldState extends State<ChatInputField> {
   }
 
   Future<void> _handlePickMedia() async {
+    if (kGetIt.isRegistered<SecuritySignals>() && (kGetIt<SecuritySignals>().myTrustScore.value?.isRestrictedNow ?? false)) {
+      return;
+    }
     final PickedMedia? media = await AppMediaPickerBottomSheet.show(
       context,
       title: 'Joindre un média chiffré',
@@ -235,15 +243,81 @@ class _ChatInputFieldState extends State<ChatInputField> {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ChatSignals chatSignals = kGetIt<ChatSignals>();
+    final SecuritySignals? securitySignals = kGetIt.isRegistered<SecuritySignals>() ? kGetIt<SecuritySignals>() : null;
 
     return SignalBuilder(
       builder: (_) {
         final bool isSending = chatSignals.isSending.value;
+        final UserTrustScoreViewModel? trustVm = securitySignals?.myTrustScore.value;
+        final bool isTrustRestricted = trustVm?.isRestrictedNow ?? false;
+        final bool isWarningLevelTwo = trustVm?.isWarningLevelTwo ?? false;
+
+        if (isTrustRestricted) {
+          return Container(
+            padding: .all(AppSpacing.spaceMd.value),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.errorContainer.withValues(alpha: 0.45),
+              border: Border(
+                top: BorderSide(
+                  color: theme.colorScheme.error.withValues(alpha: 0.4),
+                ),
+              ),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Row(
+                spacing: AppSpacing.spaceSm.value,
+                children: <Widget>[
+                  Icon(Icons.gpp_bad_outlined, color: theme.colorScheme.error, size: 20),
+                  Expanded(
+                    child: Text(
+                      trustVm!.blockedChatInputText,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onErrorContainer,
+                        fontWeight: .w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
 
         return Column(
           mainAxisSize: .min,
           crossAxisAlignment: .stretch,
           children: <Widget>[
+            if (isWarningLevelTwo)
+              Container(
+                padding: .symmetric(
+                  horizontal: AppSpacing.spaceMd.value,
+                  vertical: AppSpacing.spaceXs.value,
+                ),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.errorContainer.withValues(alpha: 0.35),
+                  border: Border(
+                    top: BorderSide(
+                      color: theme.colorScheme.error.withValues(alpha: 0.3),
+                    ),
+                  ),
+                ),
+                child: Row(
+                  spacing: AppSpacing.spaceXs.value,
+                  children: <Widget>[
+                    Icon(Icons.warning_amber_rounded, size: 16, color: theme.colorScheme.error),
+                    Expanded(
+                      child: Text(
+                        trustVm!.levelTwoWarningBannerText,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.error,
+                          fontWeight: .w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             if (_autocompleteSuggestions.isNotEmpty)
               ChatEmojiAutocompletePopup(
                 suggestions: _autocompleteSuggestions,

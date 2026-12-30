@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/e2ee_passphrase_bottom_sheet.dart';
-import 'package:rose_gold_app_messenger/features/moderation/presentation/screens/blocked_users_screen.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/screens/blocked_users_screen.dart';
 import 'package:rose_gold_app_messenger/features/settings/presentation/widgets/modals/clear_cache_dialog.dart';
 import 'package:rose_gold_app_messenger/features/settings/presentation/widgets/modals/data_export_bottom_sheet.dart';
 import 'package:settings_ui/settings_ui.dart';

@@ -59,11 +59,7 @@ class ChatPinnedMessageBanner extends StatelessWidget {
               child: Row(
                 spacing: AppSpacing.spaceSm.value,
                 children: <Widget>[
-                  Icon(
-                    Icons.push_pin_rounded,
-                    size: 18,
-                    color: theme.colorScheme.primary,
-                  ),
+                  Icon(Icons.push_pin_rounded, size: 18, color: theme.colorScheme.primary),
                   Expanded(
                     child: Column(
                       mainAxisSize: .min,
@@ -74,18 +70,13 @@ class ChatPinnedMessageBanner extends StatelessWidget {
                           'Message épinglé · $authorName',
                           maxLines: 1,
                           overflow: .ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.primary,
-                            fontWeight: .bold,
-                          ),
+                          style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.primary, fontWeight: .bold),
                         ),
                         Text(
                           pinned.text.isNotEmpty ? pinned.text : 'Message',
                           maxLines: 2,
                           overflow: .ellipsis,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurface,
-                          ),
+                          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurface),
                         ),
                       ],
                     ),

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -73,12 +74,23 @@ abstract class ChatRemoteDataSource {
   });
   Stream<List<Map<String, dynamic>>> getRoomMessageMutationsStream({required String roomId});
   Future<void> acknowledgeRoomMessageMutations({required String roomId});
+  Future<bool> isRoomSecurityBotEnabled({required String roomId});
+  Future<String?> getSecurityBotPublicKey();
+  Future<bool> hasRoomBotKey({required String roomId, required String fingerprint});
+  Future<void> saveRoomBotKey({
+    required String roomId,
+    required String fingerprint,
+    required String senderPublicKey,
+    required String encryptedKey,
+    required String nonce,
+  });
 }
 
 class ChatRemoteDataSourceImpl extends ChatRemoteDataSource {
   new({required this.client});
 
   final SupabaseClient client;
+  String? _cachedBotPublicKey;
 
   @override
   Future<void> publishPublicKey({required String publicKey, required String fingerprint}) async {
@@ -568,6 +580,93 @@ class ChatRemoteDataSourceImpl extends ChatRemoteDataSource {
     } on Exception catch (e) {
       if (kDebugMode) {
         print('Erreur acknowledgeRoomMessageMutations: $e');
+      }
+    }
+  }
+
+  @override
+  Future<bool> isRoomSecurityBotEnabled({required String roomId}) async {
+    try {
+      final Map<String, dynamic>? row = await client
+          .from('rooms')
+          .select('security_bot_enabled')
+          .eq('id', roomId)
+          .maybeSingle();
+      return (row?['security_bot_enabled'] as bool?) ?? false;
+    } on Exception catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<String?> getSecurityBotPublicKey() async {
+    if (_cachedBotPublicKey != null && _cachedBotPublicKey!.isNotEmpty) {
+      return _cachedBotPublicKey;
+    }
+    try {
+      final FunctionResponse res = await client.functions.invoke(
+        'moderate-message',
+        method: HttpMethod.get,
+      );
+      final dynamic rawData = res.data;
+      final dynamic data = rawData is String ? jsonDecode(rawData) : rawData;
+      if (data is Map) {
+        final String? pubKey = data['public_key'] as String?;
+        if (pubKey != null && pubKey.isNotEmpty) {
+          return _cachedBotPublicKey = pubKey;
+        }
+      }
+    } on Object catch (e) {
+      if (kDebugMode) {
+        print('Erreur getSecurityBotPublicKey: $e');
+      }
+    }
+    return null;
+  }
+
+  @override
+  Future<bool> hasRoomBotKey({required String roomId, required String fingerprint}) async {
+    try {
+      final Map<String, dynamic>? row = await client
+          .from('room_bot_keys')
+          .select('id')
+          .eq('room_id', roomId)
+          .eq('key_fingerprint', fingerprint)
+          .maybeSingle();
+      return row != null;
+    } on Exception catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> saveRoomBotKey({
+    required String roomId,
+    required String fingerprint,
+    required String senderPublicKey,
+    required String encryptedKey,
+    required String nonce,
+  }) async {
+    final String? currentUserId = client.auth.currentUser?.id;
+    if (currentUserId == null) {
+      return;
+    }
+    try {
+      await client.from('room_bot_keys').upsert(
+        <String, dynamic>{
+          'room_id': roomId,
+          'key_fingerprint': fingerprint,
+          'sender_id': currentUserId,
+          'sender_public_key': senderPublicKey,
+          'encrypted_key': encryptedKey,
+          'nonce': nonce,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        },
+        onConflict: 'room_id,key_fingerprint',
+      );
+    } on Exception catch (e) {
+      if (kDebugMode) {
+        print('Erreur saveRoomBotKey: $e');
       }
     }
   }

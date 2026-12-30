@@ -11,6 +11,7 @@ import 'package:rose_gold_app_messenger/features/media/domain/usecases/upload_pu
 import 'package:rose_gold_app_messenger/features/media/presentation/widgets/app_media_picker_bottom_sheet.dart';
 import 'package:rose_gold_app_messenger/features/profile/presentation/signals/profile_signals.dart';
 import 'package:rose_gold_app_messenger/features/profile/presentation/view_models/profile_view_model.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/widgets/user_trust_score_card.dart';
 import 'package:rose_gold_app_messenger/features/supabase_authentication/presentation/signals/auth_signals.dart';
 import 'package:rose_gold_app_messenger/features/supabase_authentication/presentation/widgets/widgets_export.dart';
 import 'package:rose_gold_app_messenger/themes/themes_all_export.dart';
@@ -110,6 +111,7 @@ class _EditProfileSettingScreenState extends State<EditProfileSettingScreen> {
                       : null,
                 ),
               ),
+              const UserTrustScoreCard(),
               Column(
                 crossAxisAlignment: .start,
                 spacing: AppSpacing.spaceXs.value,

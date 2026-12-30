@@ -10,10 +10,10 @@ import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_messages_list.dart';
 import 'package:rose_gold_app_messenger/features/chat/presentation/widgets/chat_pinned_message_banner.dart';
 import 'package:rose_gold_app_messenger/features/core/di/injection_container.dart';
-import 'package:rose_gold_app_messenger/features/moderation/presentation/signals/moderation_signals.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/signals/room_invitations_signals.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/view_models/room_invitation_view_model.dart';
 import 'package:rose_gold_app_messenger/features/rooms/presentation/widgets/main/invitation_notification_sheet.dart';
+import 'package:rose_gold_app_messenger/features/security/presentation/signals/security_signals.dart';
 import 'package:rose_gold_app_messenger/features/settings/presentation/signals/invitation_notifications_signals.dart';
 import 'package:rose_gold_app_messenger/themes/themes_all_export.dart';
 import 'package:signals_flutter/signals_flutter.dart';
@@ -40,7 +40,10 @@ class _ChatScreenState extends State<ChatScreen> {
   void initState() {
     super.initState();
     _chatSignals = kGetIt<ChatSignals>();
-    unawaited(kGetIt<ModerationSignals>().fetchBlockedUsers());
+    unawaited(kGetIt<SecuritySignals>().fetchBlockedUsers());
+    kGetIt<SecuritySignals>()
+      ..subscribeToRoomSecurityBot(widget.roomId)
+      ..ensureMyTrustScoreSubscription();
     unawaited(_chatSignals.initializeKeys());
     _chatSignals.subscribeToRoom(roomId: widget.roomId, peerPublicKeyBase64: widget.peerPublicKeyBase64);
 
@@ -52,6 +55,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void dispose() {
     unawaited(_invitationSubscription?.cancel());
+    unawaited(kGetIt<SecuritySignals>().clearRoomSecurityBotSubscription());
     unawaited(_chatSignals.dispose());
     _scrollController.dispose();
     super.dispose();
@@ -62,8 +66,8 @@ class _ChatScreenState extends State<ChatScreen> {
       return;
     }
 
-    final bool notificationsEnabled = !kGetIt.isRegistered<InvitationNotificationsSignals>() ||
-        kGetIt<InvitationNotificationsSignals>().isEnabled.value;
+    final bool notificationsEnabled =
+        !kGetIt.isRegistered<InvitationNotificationsSignals>() || kGetIt<InvitationNotificationsSignals>().isEnabled.value;
 
     if (!notificationsEnabled) {
       return;
@@ -181,29 +185,20 @@ class _ChatScreenState extends State<ChatScreen> {
                       return const SizedBox.shrink();
                     }
                     final ThemeData theme = Theme.of(context);
+
                     return Container(
                       width: .infinity,
-                      padding: .symmetric(
-                        horizontal: AppSpacing.spaceMd.value,
-                        vertical: AppSpacing.spaceXs.value,
-                      ),
+                      padding: .symmetric(horizontal: AppSpacing.spaceMd.value, vertical: AppSpacing.spaceXs.value),
                       child: Row(
                         spacing: AppSpacing.spaceXs.value,
                         children: <Widget>[
-                          Icon(
-                            Icons.edit_note_rounded,
-                            size: 16,
-                            color: theme.colorScheme.primary,
-                          ),
+                          Icon(Icons.edit_note_rounded, size: 16, color: theme.colorScheme.primary),
                           Expanded(
                             child: Text(
                               typingText,
                               maxLines: 1,
                               overflow: .ellipsis,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
-                                fontStyle: .italic,
-                              ),
+                              style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant, fontStyle: .italic),
                             ),
                           ),
                         ],
