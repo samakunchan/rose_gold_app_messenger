@@ -231,37 +231,35 @@ class ChatRepositoryImpl extends ChatRepository {
     final bool botEnabled = await remoteDataSource.isRoomSecurityBotEnabled(roomId: roomId);
 
     if (botEnabled) {
-      if (!_botSharedEpochFingerprints.contains(epochTag)) {
-        final bool alreadyStored = await remoteDataSource.hasRoomBotKey(
-          roomId: roomId,
-          fingerprint: currentFp,
-        );
-        if (alreadyStored) {
-          _botSharedEpochFingerprints.add(epochTag);
-        } else {
-          final String? botPubKey = await remoteDataSource.getSecurityBotPublicKey();
-          if (botPubKey != null && botPubKey.isNotEmpty) {
-            final String senderPubKey = await cryptoDataSource.getPublicKeyBase64(userId: userId);
-            final SecretKey pairwiseKey = await cryptoDataSource.deriveSharedKey(
-              userId: userId,
-              peerPublicKeyBase64: botPubKey,
-              roomId: roomId,
-            );
-            final ({String encryptedKey, String nonce}) encrypted = await cryptoDataSource.encryptRoomKey(
-              roomKey: currentKey,
-              pairwiseKey: pairwiseKey,
-            );
-            await remoteDataSource.saveRoomBotKey(
-              roomId: roomId,
-              fingerprint: currentFp,
-              senderPublicKey: senderPubKey,
-              encryptedKey: encrypted.encryptedKey,
-              nonce: encrypted.nonce,
-            );
-            _botSharedEpochFingerprints.add(epochTag);
-          }
+      // Toujours vérifier sur le serveur que room_bot_keys possède bien la clé (car le serveur purge
+      // room_bot_keys à chaque désactivation auto ou manuelle du bot, même si _botSharedEpochFingerprints l'avait en RAM).
+      final bool alreadyStored = await remoteDataSource.hasRoomBotKey(
+        roomId: roomId,
+        fingerprint: currentFp,
+      );
+      if (!alreadyStored) {
+        final String? botPubKey = await remoteDataSource.getSecurityBotPublicKey();
+        if (botPubKey != null && botPubKey.isNotEmpty) {
+          final String senderPubKey = await cryptoDataSource.getPublicKeyBase64(userId: userId);
+          final SecretKey pairwiseKey = await cryptoDataSource.deriveSharedKey(
+            userId: userId,
+            peerPublicKeyBase64: botPubKey,
+            roomId: roomId,
+          );
+          final ({String encryptedKey, String nonce}) encrypted = await cryptoDataSource.encryptRoomKey(
+            roomKey: currentKey,
+            pairwiseKey: pairwiseKey,
+          );
+          await remoteDataSource.saveRoomBotKey(
+            roomId: roomId,
+            fingerprint: currentFp,
+            senderPublicKey: senderPubKey,
+            encryptedKey: encrypted.encryptedKey,
+            nonce: encrypted.nonce,
+          );
         }
       }
+      _botSharedEpochFingerprints.add(epochTag);
       return currentKey;
     }
 

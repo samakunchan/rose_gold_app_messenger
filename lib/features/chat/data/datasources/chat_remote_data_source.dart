@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -607,12 +608,12 @@ class ChatRemoteDataSourceImpl extends ChatRemoteDataSource {
         'moderate-message',
         method: HttpMethod.get,
       );
-      final dynamic data = res.data;
+      final dynamic rawData = res.data;
+      final dynamic data = rawData is String ? jsonDecode(rawData) : rawData;
       if (data is Map) {
         final String? pubKey = data['public_key'] as String?;
         if (pubKey != null && pubKey.isNotEmpty) {
-          _cachedBotPublicKey = pubKey;
-          return pubKey;
+          return _cachedBotPublicKey = pubKey;
         }
       }
     } on Object catch (e) {

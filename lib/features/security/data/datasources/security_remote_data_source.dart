@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:rose_gold_app_messenger/features/security/data/models/blocked_user_model.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/entities/room_member_trust_entity.dart';
 import 'package:rose_gold_app_messenger/features/security/domain/entities/room_security_bot_entity.dart';
@@ -61,7 +63,8 @@ class SecurityRemoteDataSourceImpl implements SecurityRemoteDataSource {
         'moderate-message',
         method: HttpMethod.get,
       );
-      final dynamic data = response.data;
+      final dynamic rawData = response.data;
+      final dynamic data = rawData is String ? jsonDecode(rawData) : rawData;
       if (data is Map) {
         final String? pubKey = data['public_key'] as String?;
         final int threshold = (data['clean_threshold'] as num?)?.toInt() ?? 5;
@@ -157,6 +160,8 @@ class SecurityRemoteDataSourceImpl implements SecurityRemoteDataSource {
 
   @override
   Future<List<RoomMemberTrustEntity>> getRoomMembersTrustScores({required String roomId}) async {
+    final ({int cleanThreshold, String publicKey, int trustRecoveryThreshold})? config = await getSecurityBotConfig();
+    final int recoveryThreshold = config?.trustRecoveryThreshold ?? 5;
     final List<dynamic> rows = await client.rpc<List<dynamic>>(
       'get_room_members_trust_scores',
       params: <String, dynamic>{'p_room_id': roomId},
@@ -171,6 +176,8 @@ class SecurityRemoteDataSourceImpl implements SecurityRemoteDataSource {
         avatarUrl: row['avatar_url'] as String?,
         role: (row['role'] as String?) ?? 'member',
         trustLevel: (row['trust_level'] as num?)?.toInt() ?? 5,
+        cleanMessagesStreak: (row['clean_messages_streak'] as num?)?.toInt() ?? 0,
+        recoveryThreshold: recoveryThreshold,
         restrictedUntil: restrictedRaw != null ? DateTime.tryParse(restrictedRaw)?.toUtc() : null,
       );
     }).toList();

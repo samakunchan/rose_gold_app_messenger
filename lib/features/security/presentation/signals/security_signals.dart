@@ -141,6 +141,9 @@ class SecuritySignals {
     _roomBotSubscription = watchRoomSecurityBotUseCase(roomId: roomId).listen(
       (RoomSecurityBotEntity? entity) {
         currentRoomBot.value = entity != null ? RoomSecurityBotViewModel(entity) : null;
+        if (roomMembersTrust.value.isNotEmpty) {
+          unawaited(fetchRoomMembersTrustScores(roomId: roomId));
+        }
       },
       onError: (Object error) {
         if (kDebugMode) {
@@ -259,6 +262,7 @@ class SecuritySignals {
           return RoomMemberTrustViewModel(
             vm.entity.copyWith(
               trustLevel: clamped,
+              cleanMessagesStreak: 0,
               restrictedUntil: nextRestricted,
               clearRestrictedUntil: clamped != 1,
             ),
@@ -289,6 +293,23 @@ class SecuritySignals {
     );
 
     updatingTrustMemberId.value = null;
+
+    if (success && clamped < 5) {
+      final RoomSecurityBotViewModel? existingBot = currentRoomBot.value;
+      if (existingBot == null || !existingBot.isEnabled) {
+        currentRoomBot.value = RoomSecurityBotViewModel(
+          RoomSecurityBotEntity(
+            roomId: roomId,
+            isEnabled: true,
+            cleanMessagesCount: 0,
+            autoDisabled: false,
+            cleanThreshold: existingBot?.cleanThreshold ?? 5,
+          ),
+        );
+      }
+      unawaited(shareRoomKeyWithSecurityBotUseCase(roomId: roomId));
+    }
+
     return success;
   }
 

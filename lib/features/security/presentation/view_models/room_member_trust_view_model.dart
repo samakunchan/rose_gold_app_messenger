@@ -22,6 +22,8 @@ class RoomMemberTrustViewModel {
   String get role => _entity.role;
   bool get isOwner => _entity.role == 'owner';
   int get trustLevel => _entity.trustLevel.clamp(1, 5);
+  int get cleanMessagesStreak => _entity.cleanMessagesStreak;
+  int get recoveryThreshold => _entity.recoveryThreshold;
 
   bool get isRestrictedNow {
     final DateTime? until = _entity.restrictedUntil;
@@ -35,17 +37,19 @@ class RoomMemberTrustViewModel {
     final List<String> parts = <String>[
       if (userTag != null && userTag!.trim().isNotEmpty) '@${userTag!.trim()}',
       if (isOwner) 'Propriétaire',
-      if (isCurrentUser && !isOwner) 'Moi',
-      if (isCurrentUser && isOwner) 'Moi',
+      if (isCurrentUser) 'Moi',
     ];
     return parts.join(' · ');
   }
 
-  String get levelLabel => switch (trustLevel) {
-    5 => 'Niveau 5 · Confiant',
-    4 => 'Niveau 4 · Fiable',
-    3 => 'Niveau 3 · Modéré',
-    2 => 'Niveau 2 · Fragile',
-    _ => isRestrictedNow ? 'Niveau 1 · Bloqué 24h' : 'Niveau 1 · Pas du tout confiant',
-  };
+  String get levelLabel {
+    final String progressSuffix = (trustLevel < 5 && !isRestrictedNow) ? ' ($cleanMessagesStreak/$recoveryThreshold)' : '';
+    return switch (trustLevel) {
+      5 => 'Niveau 5 · Confiant',
+      4 => 'Niveau 4 · Fiable$progressSuffix',
+      3 => 'Niveau 3 · Modéré$progressSuffix',
+      2 => 'Niveau 2 · Fragile$progressSuffix',
+      _ => isRestrictedNow ? 'Niveau 1 · Bloqué 24h' : 'Niveau 1 · Pas du tout confiant$progressSuffix',
+    };
+  }
 }
